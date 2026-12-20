@@ -1761,10 +1761,10 @@ const SETTINGS = [
     id: 'about',
     title: 'About',
     icon: ICON.about,
-    summary: () => `ModeHarbor ${appVersion}`,
+    summary: () => `ZenTab ${appVersion}`,
     items: [{
       type: 'buttons', label: 'Updates', hint: 'Firefox Add-ons manages updates for this build.',
-      buttons: [{ label: 'Project source', onClick: () => window.open('https://github.com/milankumawat01/better-tab/tree/release/modeharbor-amo', '_blank', 'noopener') }],
+      buttons: [{ label: 'Project source', onClick: () => window.open('https://github.com/milankumawat01/better-tab/tree/codex/zentab-amo', '_blank', 'noopener') }],
     }],
   },
 ];
@@ -1806,14 +1806,14 @@ async function exportBackup() {
   const blob = new Blob([JSON.stringify({ betterTab: 1, ...all }, null, 1)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'bettertab-backup.json';
+  a.download = 'zentab-backup.json';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 async function resetEverything() {
   if (!(await uiConfirm({
     title: 'Reset everything?',
-    message: 'ModeHarbor goes back to brand new. Apps, modes, widgets, notes, wallpapers and settings are removed. This can’t be undone.',
+    message: 'ZenTab goes back to brand new. Apps, modes, widgets, notes, wallpapers and settings are removed. This can’t be undone.',
     confirmLabel: 'Reset everything',
     danger: true,
   }))) return;
@@ -2854,13 +2854,13 @@ async function boot() {
 // If BetterTab can't start (saved data damaged in some unexpected way), show a way out instead of
 // a blank new tab: save a copy of what's there, or start fresh. Notes and wallpapers are kept.
 function showRecovery(err) {
-  note('ModeHarbor could not start', err);
+  note('ZenTab could not start', err);
   if (document.getElementById('btRecover')) return;
   const box = document.createElement('div');
   box.id = 'btRecover';
   box.className = 'bt-recover';
   box.innerHTML = `<div class="bt-recover-card" role="alertdialog" aria-labelledby="btRecoverTitle">
-      <h2 id="btRecoverTitle">ModeHarbor couldn’t start</h2>
+      <h2 id="btRecoverTitle">ZenTab couldn’t start</h2>
       <p>Your saved setup looks damaged. You can keep a copy of it, then start fresh. Your notes and wallpapers stay.</p>
       <div class="bt-recover-btns"><button type="button" data-k="save">Save a copy</button><button type="button" class="primary" data-k="fresh">Start fresh</button></div>
     </div>`;
@@ -2868,7 +2868,7 @@ function showRecovery(err) {
     const all = await store.getAll().catch(() => ({}));
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(all, null, 1)], { type: 'application/json' }));
-    a.download = 'bettertab-damaged-setup.json';
+    a.download = 'zentab-damaged-setup.json';
     a.click();
   });
   box.querySelector('[data-k="fresh"]').addEventListener('click', async () => {

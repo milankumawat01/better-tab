@@ -9,8 +9,8 @@ test('the Firefox manifest matches the Chrome release and points to runtime file
   const chrome = JSON.parse(source('../manifest.json'));
   const firefox = JSON.parse(source('../manifest.firefox.json'));
   assert.equal(firefox.version, chrome.version);
-  assert.equal(firefox.name, 'ModeHarbor');
-  assert.equal(firefox.browser_specific_settings.gecko.id, 'bettertab-zen@milankumawat01.github.io');
+  assert.equal(firefox.name, 'ZenTab');
+  assert.equal(firefox.browser_specific_settings.gecko.id, 'zentab@milankumawat01.github.io');
   assert.equal(firefox.browser_specific_settings.gecko.strict_min_version, '148.0');
   assert.deepEqual(firefox.host_permissions, ['https://*/*']);
   assert.ok(firefox.permissions.includes('search'));

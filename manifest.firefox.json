@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "ModeHarbor",
+  "name": "ZenTab",
   "version": "1.0.3",
   "description": "A container-aware new tab for Firefox with separate app docks, modes, widgets and wallpapers.",
   "incognito": "not_allowed",
@@ -78,7 +78,7 @@
   },
   "browser_specific_settings": {
     "gecko": {
-      "id": "bettertab-zen@milankumawat01.github.io",
+      "id": "zentab@milankumawat01.github.io",
       "strict_min_version": "148.0",
       "data_collection_permissions": {
         "required": [
