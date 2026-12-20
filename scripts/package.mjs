@@ -20,7 +20,7 @@ if (realpathSync(dist) !== dist || (existsSync(target) && realpathSync(target) !
 
 rmSync(target, { recursive: true, force: true });
 mkdirSync(target);
-for (const file of ['newtab.html', 'styles.css', 'engine.html', 'engine.css', 'js', 'assets', 'vendor']) {
+for (const file of ['newtab.html', 'styles.css', 'engine.html', 'engine.css', 'js', 'assets', 'vendor', 'LICENSE']) {
   cpSync(join(root, file), join(target, file), { recursive: true });
 }
 writeFileSync(join(target, 'manifest.json'), firefoxManifest);

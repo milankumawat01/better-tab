@@ -1,5 +1,7 @@
+import { safeMarkup } from './safe-markup.js';
 // Pomodoro, quick capture, calendar, calendar agenda, and the day weather card.
 import { uiConfirm } from './ui-dialog.js';
+import { isSafeUrl } from './icons.js';
 import * as store from './store.js';
 import { openNotes, listNotes, titleOf, snippetOf, when, NOTES_LOGO } from './notes.js';
 import { fetchForecast, searchCities, currentPosition, iconSvg, iconColor, skyOf, describe, kindOf } from './weather.js';
@@ -107,7 +109,8 @@ function parseIcs(text) {
     if (!s) return null;
     const org = read('ORGANIZER');
     const who = (org?.meta.match(/CN="?([^";:]+)/) || [])[1] || '';
-    return { title: title.value, loc: read('LOCATION')?.value || '', who, url: read('URL')?.value || '', start: s.date, end: e?.date || null, allDay: s.allDay };
+    const url = read('URL')?.value;
+    return { title: title.value, loc: read('LOCATION')?.value || '', who, url: isSafeUrl(url) ? url : '', start: s.date, end: e?.date || null, allDay: s.allDay };
   }).filter(Boolean);
 }
 const icsCache = new Map();
@@ -228,7 +231,7 @@ export const extraWidgets = {
         card?.classList.toggle('pm-break', run.phase !== 'focus');
         // Dots: focus sessions finished in this round of `every`.
         const done = run.phase === 'long' ? d.every : (d.round || 0) % d.every;
-        if (dots.childElementCount !== d.every) dots.innerHTML = '<i></i>'.repeat(d.every);
+        if (dots.childElementCount !== d.every) dots.replaceChildren(safeMarkup('<i></i>'.repeat(d.every)));
         [...dots.children].forEach((x, i) => x.classList.toggle('on', i < done));
         // The edge line grows as the session runs.
         ring.querySelector('.pm-ring-line').style.strokeDashoffset = String(100 - (100 * (total - secs)) / total);
@@ -342,7 +345,7 @@ export const extraWidgets = {
           const b = document.createElement('button');
           b.type = 'button';
           b.className = 'nw-note' + (n.star ? ' starred' : '');
-          b.innerHTML = `<span class="nw-row"><b></b>${n.star ? `<i class="nw-star" aria-label="Starred">${star}</i>` : ''}<time></time></span><span class="nw-snip"></span>`;
+          b.replaceChildren(safeMarkup(`<span class="nw-row"><b></b>${n.star ? `<i class="nw-star" aria-label="Starred">${star}</i>` : ''}<time></time></span><span class="nw-snip"></span>`));
           b.querySelector('b').textContent = titleOf(n);
           b.querySelector('time').textContent = when(n.at);
           b.querySelector('.nw-snip').textContent = snippetOf(n) || '';
@@ -440,7 +443,7 @@ export const extraWidgets = {
       let cursor = new Date();       // the month shown in Monthly
       const gear = '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></g></svg>';
       const remIcon = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="14" height="14" rx="2.5"/><path d="M13 21l2-4 5.5-5.5a1.6 1.6 0 0 0-2.3-2.3L12.7 14.7l-1.2 4.3z"/></g></svg>';
-      body.innerHTML = `
+      body.replaceChildren(safeMarkup(`
         <div class="cal">
           <div class="cal-top">
             <div class="cal-tabs" role="tablist" aria-label="Calendar view"><button type="button" role="tab" data-v="week">Weekly</button><button type="button" role="tab" data-v="month">Monthly</button></div>
@@ -451,7 +454,7 @@ export const extraWidgets = {
           <div class="cal-foot">
             <button type="button" class="cal-rem">${remIcon}<span></span></button>
           </div>
-        </div>`;
+        </div>`));
       const root = body.querySelector('.cal');
       const days = body.querySelector('.cal-days');
       const letters = () => (d.monday ? ['M', 'T', 'W', 'T', 'F', 'S', 'S'] : ['S', 'M', 'T', 'W', 'T', 'F', 'S']);
@@ -493,7 +496,7 @@ export const extraWidgets = {
         };
         requestAnimationFrame(fitMonth);
         body.querySelector('.cal-num').textContent = String(sel.getDate());
-        days.innerHTML = letters().map((l) => `<span class="cal-l">${l}</span>`).join('');
+        days.replaceChildren(safeMarkup(letters().map((l) => `<span class="cal-l">${l}</span>`).join('')));
         if (view() === 'week') {
           const s0 = startOfWeek(sel);
           for (let i = 0; i < 7; i++) { const x = new Date(s0); x.setDate(s0.getDate() + i); days.append(dayButton(x, false)); }
@@ -614,7 +617,7 @@ export const extraWidgets = {
           const end = ev.end || new Date(ev.start.getTime() + 3600000);
           const live = !ev.allDay && ev.start <= now && end > now;
           const soon = !ev.allDay && ev.start > now && ev.start - now < 30 * 60000;
-          a.innerHTML = `<span class="ev-av"><span></span>${live || soon ? `<i class="${live ? 'live' : 'soon'}"></i>` : ''}</span><span class="ev-main"><b></b><small></small></span><svg class="ev-chev" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M9 6l6 6-6 6"/></svg>`;
+          a.replaceChildren(safeMarkup(`<span class="ev-av"><span></span>${live || soon ? `<i class="${live ? 'live' : 'soon'}"></i>` : ''}</span><span class="ev-main"><b></b><small></small></span><svg class="ev-chev" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M9 6l6 6-6 6"/></svg>`));
           a.querySelector('.ev-av').style.setProperty('--h', hue(who || ev.title));
           a.querySelector('.ev-av span').textContent = (who || ev.title).trim().charAt(0).toUpperCase();
           a.querySelector('b').textContent = ev.title;
@@ -643,7 +646,7 @@ export const extraWidgets = {
       title: 'Connect your calendar',
       render(box, w, { done, close }) {
         const d = w.data;
-        box.innerHTML = `
+        box.replaceChildren(safeMarkup(`
           <p class="cal-path" aria-label="Where to find it">
             <span>Settings</span><i>›</i><span>Settings for my calendars</span><i>›</i><span>Your calendar</span><i>›</i><span>Integrate calendar</span>
           </p>
@@ -671,7 +674,7 @@ export const extraWidgets = {
             <span></span>
             <button type="button" class="btn ghost wcn-cancel">Cancel</button>
             <button type="button" class="btn primary wcn-go">${d.url ? 'Save' : 'Connect'}</button>
-          </div>`;
+          </div>`));
         const input = box.querySelector('input'), hint = box.querySelector('.wcn-hint'), go = box.querySelector('.wcn-go');
         input.value = d.url || '';
         setTimeout(() => input.focus(), 50);
@@ -720,7 +723,7 @@ export const extraWidgets = {
     mount(body, w, api) {
       const d = w.data;
       if (!d.user) {
-        body.innerHTML = `<div class="gh-setup"><span class="gh-logo">${I.gh}</span><p>Your contribution graph, right on your new tab.</p><button type="button">Connect GitHub</button></div>`;
+        body.replaceChildren(safeMarkup(`<div class="gh-setup"><span class="gh-logo">${I.gh}</span><p>Your contribution graph, right on your new tab.</p><button type="button">Connect GitHub</button></div>`));
         body.querySelector('button').addEventListener('click', () => api.connect?.());
         return;
       }
@@ -747,7 +750,12 @@ export const extraWidgets = {
         grid.style.setProperty('--cell', cell + 'px');
         grid.style.setProperty('--gap', gap + 'px');
         grid.style.gridTemplateColumns = `repeat(${weeks}, var(--cell))`;
-        grid.innerHTML = shown.map((x) => `<i class="l${Math.min(4, x.level)}" title="${x.date}"></i>`).join('');
+        grid.replaceChildren(...shown.map(({ level, date }) => {
+          const day = document.createElement('i');
+          day.className = 'l' + Math.min(4, level);
+          day.title = date;
+          return day;
+        }));
       }
       function paint() {
         body.querySelector('.gh-total').textContent = data.total.toLocaleString();
@@ -768,7 +776,7 @@ export const extraWidgets = {
       title: 'Connect GitHub',
       render(box, w, { done, close }) {
         const d = w.data;
-        box.innerHTML = `
+        box.replaceChildren(safeMarkup(`
           <ol class="wcn-steps">
             <li>Type your GitHub username, the name after <b>github.com/</b>.</li>
             <li>Press Show. No sign-in needed: it reads your public contribution graph.</li>
@@ -780,7 +788,7 @@ export const extraWidgets = {
             <span></span>
             <button type="button" class="btn ghost wcn-cancel">Cancel</button>
             <button type="button" class="btn primary wcn-go">Show</button>
-          </div>`;
+          </div>`));
         const input = box.querySelector('input'), hint = box.querySelector('.wcn-hint'), go = box.querySelector('.wcn-go');
         input.value = d.user || '';
         setTimeout(() => input.focus(), 50);
@@ -869,7 +877,7 @@ export const extraWidgets = {
         body.querySelector('.wx2-name').textContent = name || 'Weather';
         body.querySelector('.wx2-place svg').style.display = d.place || (api.settings?.().weatherLoc && !api.settings().weatherLoc.auto) ? 'none' : '';
         body.querySelector('.wx2-temp').textContent = deg(fx.temp);
-        body.querySelector('.wx2-icon').innerHTML = iconColor(fx.code, fx.isDay);
+        body.querySelector('.wx2-icon').replaceChildren(safeMarkup(iconColor(fx.code, fx.isDay)));
         body.querySelector('.wx2-cond').textContent = describe(fx.code);
         const today = fx.daily[0];
         body.querySelector('.wx2-hl').textContent = today ? `H:${deg(today.high)}  L:${deg(today.low)}` : '';
@@ -928,7 +936,7 @@ export const extraWidgets = {
           for (const day of list) {
             const r = document.createElement('div');
             r.className = 'wx2-day';
-            r.innerHTML = `<span class="wx2-dn"></span><span class="wx2-di">${iconColor(day.code, true)}</span><span class="wx2-dr"></span><span class="wx2-lo"></span><span class="wx2-bar"><i></i></span><span class="wx2-hi"></span>`;
+            r.replaceChildren(safeMarkup(`<span class="wx2-dn"></span><span class="wx2-di">${iconColor(day.code, true)}</span><span class="wx2-dr"></span><span class="wx2-lo"></span><span class="wx2-bar"><i></i></span><span class="wx2-hi"></span>`));
             r.querySelector('.wx2-dn').textContent = dayName(day.date);
             r.querySelector('.wx2-dr').textContent = day.rain >= 30 ? `${day.rain}%` : '';
             r.querySelector('.wx2-lo').textContent = deg(day.low);
@@ -951,7 +959,7 @@ export const extraWidgets = {
       function col(top, icon, temp, rain, extra = '') {
         const c = document.createElement('div');
         c.className = 'wx2-hour' + (extra ? ' ' + extra : '');
-        c.innerHTML = `<span class="wx2-hh"></span><span class="wx2-rain"></span><span class="wx2-ico">${icon}</span><span class="wx2-ht"></span>`;
+        c.replaceChildren(safeMarkup(`<span class="wx2-hh"></span><span class="wx2-rain"></span><span class="wx2-ico">${icon}</span><span class="wx2-ht"></span>`));
         c.querySelector('.wx2-hh').textContent = top;
         c.querySelector('.wx2-rain').textContent = rain >= 30 ? `${rain}%` : '';
         c.querySelector('.wx2-ht').textContent = temp;
@@ -971,7 +979,7 @@ export const extraWidgets = {
           if (!body.isConnected) return;
           box.hidden = true;
           empty.hidden = false;
-          empty.querySelector('.wx2-icon').innerHTML = iconColor(2, true);
+          empty.querySelector('.wx2-icon').replaceChildren(safeMarkup(iconColor(2, true)));
         }
       }
       load();
@@ -1001,7 +1009,7 @@ export const extraWidgets = {
             if (q.length < 2) return;
             timer = setTimeout(async () => {
               const found = await searchCities(q).catch(() => []);
-              list.innerHTML = found.length ? '' : '<div class="wc-none">No city found.</div>';
+              list.replaceChildren(safeMarkup(found.length ? '' : '<div class="wc-none">No city found.</div>'));
               for (const c of found.slice(0, 5)) {
                 const b = document.createElement('button');
                 b.type = 'button';

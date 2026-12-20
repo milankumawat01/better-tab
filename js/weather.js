@@ -55,7 +55,12 @@ export async function searchCities(query) {
   const u = new URL(GEOCODE);
   u.searchParams.set('name', query.trim());
   u.searchParams.set('count', '6');
-  u.searchParams.set('language', (navigator.language || 'en').split('-')[0]);
+  const manifest = globalThis.chrome?.runtime?.getManifest?.();
+  const hasDataConsent = manifest?.browser_specific_settings?.gecko?.data_collection_permissions;
+  const canSendLanguage = !hasDataConsent || await globalThis.browser?.permissions?.contains?.({
+    data_collection: ['technicalAndInteraction'],
+  }).catch(() => false);
+  if (canSendLanguage) u.searchParams.set('language', (navigator.language || 'en').split('-')[0]);
   u.searchParams.set('format', 'json');
   const r = await fetch(u, { credentials: 'omit' });
   if (!r.ok) throw new Error('Search failed');

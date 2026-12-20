@@ -1,23 +1,4 @@
-// BetterTab's background script.
-//
-// Gmail accounts (js/google-widget.js) asks Gmail's inbox feed which email is signed in at
-// /u/0, /u/1, … until a number isn't signed in. For that last number Gmail answers with an
-// old-style "sign in required" (HTTP Basic auth), and when a page makes the request the browser
-// pops up a Username / Password box over the new tab. Requests made here, in the background,
-// never show that box: the answer just comes back as "not signed in".
-
-// Second safeguard: take the "sign in required" header off Gmail's feed replies to these requests,
-// so there's nothing a browser could show a sign-in box for. Re-added each time the script starts
-// (session rules last until the browser closes). If a browser refuses it, nothing else changes.
-const NO_SIGNIN_BOX = {
-  id: 1,
-  priority: 1,
-  action: { type: 'modifyHeaders', responseHeaders: [{ header: 'www-authenticate', operation: 'remove' }] },
-  condition: { urlFilter: '|https://mail.google.com/mail/u/*/feed/atom', resourceTypes: ['xmlhttprequest', 'other'] },
-};
-try {
-  chrome.declarativeNetRequest?.updateSessionRules({ removeRuleIds: [1], addRules: [NO_SIGNIN_BOX] }).catch(() => {});
-} catch { /* not supported: the background request alone already avoids the box */ }
+// Read Gmail slots for the Gmail Accounts widget from the extension background page.
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
 

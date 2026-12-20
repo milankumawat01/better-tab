@@ -1,30 +1,9 @@
-// Search bar: one box for your apps and the web.
-// Typing shows matching apps; Enter opens the top app, or searches with the
-// chosen service. Shift+Enter always searches. The chosen service is remembered.
+import { safeMarkup } from './safe-markup.js';
+// Search saved apps locally and delegate web searches to Firefox.
 import { containerDot, openInContainer } from './containers.js';
-
-export const ENGINES = [
-  { id: 'google', ph: 'Search Google or jump to an app', name: 'Google', host: 'google.com', url: (q) => `https://www.google.com/search?q=${q}` },
-  { id: 'claude', ph: 'Ask Claude anything or open an app', name: 'Claude', host: 'claude.ai', url: (q) => `https://claude.ai/new?q=${q}` },
-  { id: 'chatgpt', ph: 'Ask ChatGPT anything or open an app', name: 'ChatGPT', host: 'chatgpt.com', url: (q) => `https://chatgpt.com/?q=${q}` },
-  { id: 'gemini', ph: 'Ask Gemini anything or open an app', name: 'Gemini', host: 'gemini.google.com', url: (q) => `https://gemini.google.com/app?q=${q}`, copy: true },
-  { id: 'perplexity', ph: 'Ask Perplexity or open an app', name: 'Perplexity', host: 'perplexity.ai', url: (q) => `https://www.perplexity.ai/search?q=${q}` },
-  { id: 'youtube', ph: 'Find a video or open an app', name: 'YouTube', host: 'youtube.com', url: (q) => `https://www.youtube.com/results?search_query=${q}` },
-  { id: 'duckduckgo', ph: 'Search privately or jump to an app', name: 'DuckDuckGo', host: 'duckduckgo.com', url: (q) => `https://duckduckgo.com/?q=${q}` },
-  { id: 'bing', ph: 'Search Bing or jump to an app', name: 'Bing', host: 'bing.com', url: (q) => `https://www.bing.com/search?q=${q}` },
-  { id: 'yahoo', ph: 'Search Yahoo or jump to an app', name: 'Yahoo', host: 'yahoo.com', url: (q) => `https://search.yahoo.com/search?p=${q}` },
-  { id: 'brave', ph: 'Search Brave or jump to an app', name: 'Brave Search', host: 'search.brave.com', url: (q) => `https://search.brave.com/search?q=${q}` },
-  { id: 'wikipedia', ph: 'Look something up or open an app', name: 'Wikipedia', host: 'wikipedia.org', url: (q) => `https://en.wikipedia.org/w/index.php?search=${q}` },
-  { id: 'maps', ph: 'Find a place or open an app', name: 'Google Maps', host: 'maps.google.com', url: (q) => `https://www.google.com/maps/search/${q}` },
-  { id: 'amazon', ph: 'Shop Amazon or open an app', name: 'Amazon', host: 'amazon.in', url: (q) => `https://www.amazon.in/s?k=${q}` },
-  { id: 'github', ph: 'Find code on GitHub or open an app', name: 'GitHub', host: 'github.com', url: (q) => `https://github.com/search?q=${q}` },
-  { id: 'reddit', ph: 'Search Reddit or open an app', name: 'Reddit', host: 'reddit.com', url: (q) => `https://www.reddit.com/search/?q=${q}` },
-];
 
 const ICON = {
   search: '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l4.5 4.5"/></g></svg>',
-  chev: '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M7 10l5 5 5-5"/></svg>',
-  check: '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   arrow: '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M5 12h13M13 6l6 6-6 6"/></svg>',
 };
 
@@ -46,21 +25,17 @@ function score(app, q) {
   return i === q.length ? 30 : 0;                                   // letters in order
 }
 
-export function createSearch({ root, getApps, iconFor, getEngine, setEngine, containerFor, getOptions = () => ({}) }) {
-  root.innerHTML = `
+export function createSearch({ root, getApps, iconFor, containerFor, getOptions = () => ({}) }) {
+  root.replaceChildren(safeMarkup(`
     <div class="sr-results" id="srResults" aria-live="polite"><div class="sr-label">Apps</div><div class="sr-apps" role="listbox"></div></div>
-    <div class="sr-menu" id="srMenu" role="listbox" aria-label="Search with"></div>
     <div class="sr-bar">
-      <span class="sr-glass-icon">${ICON.search}</span><button type="button" class="sr-engine" aria-label="Choose where to search" aria-haspopup="listbox"><span class="sr-ename"></span><span class="sr-chev">${ICON.chev}</span></button>
+      <span class="sr-glass-icon">${ICON.search}</span>
       <input type="text" class="sr-input" placeholder="Search" spellcheck="false" autocomplete="off" aria-label="Search apps and the web">
       <span class="sr-go" aria-hidden="true">${ICON.arrow}</span>
     </div>
-    <div class="sr-hint"><div class="sr-hint-inner"></div></div>`;
+    <div class="sr-hint"><div class="sr-hint-inner"></div></div>`));
   const bar = root.querySelector('.sr-bar');
   const input = root.querySelector('.sr-input');
-  const engineBtn = root.querySelector('.sr-engine');
-  const engineName = engineBtn.querySelector('.sr-ename');
-  const menu = root.querySelector('.sr-menu');
   const results = root.querySelector('.sr-results');
   const appsBox = results.querySelector('.sr-apps');
   const hint = root.querySelector('.sr-hint-inner');
@@ -68,13 +43,8 @@ export function createSearch({ root, getApps, iconFor, getEngine, setEngine, con
   let sel = 0;            // index in matches; matches.length = the "search" option
   let lastKey = '';
 
-  const engine = () => ENGINES.find((e) => e.id === getEngine()) || ENGINES[0];
-
-  function paintEngine() {
-    const e = engine();
-    engineName.textContent = e.name;
-    engineBtn.title = `Searching with ${e.name}`;
-    input.placeholder = root.classList.contains('open') ? e.ph : 'Search';
+  function paintPlaceholder() {
+    input.placeholder = root.classList.contains('open') ? 'Search apps or the web' : 'Search';
   }
 
   /* ---------- open / close with a liquid squish ---------- */
@@ -92,45 +62,17 @@ export function createSearch({ root, getApps, iconFor, getEngine, setEngine, con
     bar.classList.remove('squish');
     void bar.offsetWidth;
     bar.classList.add('squish');
-    paintEngine();
+    paintPlaceholder();
   }
   function close(force = false) {
     if (!force && input.value.trim()) return;
     hidePlaceholder();
-    root.classList.remove('open', 'menu-open', 'has-results');
+    root.classList.remove('open', 'has-results');
     if (force) input.value = '';
     matches = [];
-    paintEngine();
+    paintPlaceholder();
     renderHint();
   }
-
-  /* ---------- engine menu ---------- */
-  function renderMenu() {
-    menu.innerHTML = '';
-    for (const e of ENGINES) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'sr-opt';
-      b.setAttribute('role', 'option');
-      b.setAttribute('aria-selected', String(e.id === engine().id));
-      b.innerHTML = `<span></span>${e.id === engine().id ? ICON.check : ''}`;
-      b.querySelector('span').textContent = e.name;
-      b.addEventListener('click', () => {
-        setEngine(e.id);
-        root.classList.remove('menu-open');
-        paintEngine(); update();
-        input.focus();
-      });
-      menu.append(b);
-    }
-  }
-  engineBtn.addEventListener('click', (ev) => {
-    ev.stopPropagation();
-    const on = !root.classList.contains('menu-open');
-    if (on) renderMenu();
-    root.classList.toggle('menu-open', on);
-    if (on) menu.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
-  });
 
   /* ---------- results ---------- */
   function update() {
@@ -182,13 +124,12 @@ export function createSearch({ root, getApps, iconFor, getEngine, setEngine, con
 
   function renderHint() {
     const q = input.value.trim();
-    const e = engine();
     if (!q || getOptions().hints === false) { hint.innerHTML = ''; root.classList.remove('has-hint'); return; }
     root.classList.add('has-hint');
     const app = matches[sel];
-    hint.innerHTML = app
-      ? `Press <kbd>Enter</kbd> to open <b></b><span class="sr-sep">·</span><kbd>Shift</kbd> <kbd>Enter</kbd> to search ${e.name}`
-      : `Press <kbd>Enter</kbd> to search ${e.name}`;
+    hint.replaceChildren(safeMarkup(app
+      ? `Press <kbd>Enter</kbd> to open <b></b><span class="sr-sep">·</span><kbd>Shift</kbd> <kbd>Enter</kbd> to search with the browser default`
+      : `Press <kbd>Enter</kbd> to search with the browser default`));
     if (app) hint.querySelector('b').textContent = app.name;
   }
 
@@ -201,24 +142,45 @@ export function createSearch({ root, getApps, iconFor, getEngine, setEngine, con
     if (newTab) { close(true); input.blur(); }
   }
   async function search() {
-    const q = input.value.trim();
-    if (!q) return;
-    const e = engine();
-    if (e.copy) { try { await navigator.clipboard.writeText(q); } catch { /* no clipboard */ } }
-    go(e.url(encodeURIComponent(q)), containerFor?.());
+    const text = input.value.trim();
+    if (!text) return;
+    const newTab = !!getOptions().newTab;
+    const identity = containerFor?.();
+    const disposition = newTab ? 'NEW_TAB' : 'CURRENT_TAB';
+    if (identity) {
+      const current = await browser.tabs.getCurrent();
+      const target = await browser.tabs.create({ cookieStoreId: identity.cookieStoreId }).catch(() => null);
+      if (target) {
+        try {
+          await browser.search.query({ text, tabId: target.id });
+        } catch (error) {
+          await browser.tabs.remove(target.id).catch(() => {});
+          throw error;
+        }
+        if (!newTab && current) await browser.tabs.remove(current.id).catch(() => {});
+      } else {
+        await browser.search.query({ text, disposition });
+      }
+    } else {
+      await browser.search.query({ text, disposition });
+    }
+    if (newTab) { close(true); input.blur(); }
   }
 
   input.addEventListener('focus', open);
   bar.addEventListener('click', () => input.focus());
-  input.addEventListener('input', () => { root.classList.remove('menu-open'); update(); });
+  input.addEventListener('input', update);
   input.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter') {
       ev.preventDefault();
       const app = matches[sel];
-      if (app && !ev.shiftKey) go(app.url, containerFor?.(app)); else search();
+      if (app && !ev.shiftKey) go(app.url, containerFor?.(app));
+      else void search().catch(() => {
+        root.classList.add('has-hint');
+        hint.textContent = 'Couldn’t open web search. Try the browser address bar.';
+      });
     } else if (ev.key === 'Escape') {
       ev.preventDefault();
-      if (root.classList.contains('menu-open')) { root.classList.remove('menu-open'); return; }
       close(true); input.blur();
     } else if ((ev.key === 'ArrowRight' && input.selectionStart === input.value.length && matches.length) || (ev.key === 'Tab' && !ev.shiftKey && matches.length)) {
       ev.preventDefault();
@@ -229,7 +191,7 @@ export function createSearch({ root, getApps, iconFor, getEngine, setEngine, con
     }
   });
   input.addEventListener('blur', () => setTimeout(() => {
-    if (!root.contains(document.activeElement)) { root.classList.remove('menu-open'); close(); }
+    if (!root.contains(document.activeElement)) close();
   }, 120));
   document.addEventListener('pointerdown', (e) => {
     if (!root.contains(e.target) && root.classList.contains('open')) { input.blur(); close(true); }
@@ -245,6 +207,6 @@ export function createSearch({ root, getApps, iconFor, getEngine, setEngine, con
     }
   });
 
-  paintEngine();
-  return { refresh: () => { paintEngine(); if (root.classList.contains('open')) update(); } };
+  paintPlaceholder();
+  return { refresh: () => { paintPlaceholder(); if (root.classList.contains('open')) update(); } };
 }

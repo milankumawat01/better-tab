@@ -1,3 +1,4 @@
+import { safeMarkup } from './safe-markup.js';
 // Team widgets: GitLab and Jira.
 //
 // Both follow the other widgets: a `connect` step in the widget's Settings panel, compact settings,
@@ -44,7 +45,7 @@ function dueText(day) {
  * row: { url, title, ref, sub, time, mark: {cls, title}, badges: [{text, cls}], group }
  */
 function listShell(body, { icon, onRefresh, onCreate, createLabel }) {
-  body.innerHTML = `
+  body.replaceChildren(safeMarkup(`
     <div class="tw">
       <div class="tw-head">
         <span class="tw-icon">${icon}</span><b class="tw-title"></b><span class="tw-count"></span>
@@ -53,7 +54,7 @@ function listShell(body, { icon, onRefresh, onCreate, createLabel }) {
       </div>
       <ul class="tw-list"></ul>
       <div class="tw-msg" hidden></div>
-    </div>`;
+    </div>`));
   const $ = (s) => body.querySelector(s);
   $('.tw-refresh').addEventListener('click', () => { $('.tw-refresh').classList.add('spin'); onRefresh(); });
   $('.tw-new')?.addEventListener('click', onCreate);
@@ -64,7 +65,7 @@ function listShell(body, { icon, onRefresh, onCreate, createLabel }) {
       $('.tw-list').hidden = true;
       const m = $('.tw-msg');
       m.hidden = false;
-      m.innerHTML = `<p></p>${action ? '<button type="button"></button>' : ''}`;
+      m.replaceChildren(safeMarkup(`<p></p>${action ? '<button type="button"></button>' : ''}`));
       m.querySelector('p').textContent = text;
       if (action) { const b = m.querySelector('button'); b.textContent = action; b.addEventListener('click', onAction); }
       $('.tw-count').textContent = '';
@@ -86,10 +87,10 @@ function listShell(body, { icon, onRefresh, onCreate, createLabel }) {
           last = r.group;
         }
         const li = document.createElement('li');
-        li.innerHTML = `<a class="tw-row" target="_blank" rel="noopener">
+        li.replaceChildren(safeMarkup(`<a class="tw-row" target="_blank" rel="noopener">
           <i class="tw-mark ${esc(r.mark?.cls || '')}" title="${esc(r.mark?.title || '')}"></i>
           <span class="tw-main"><span class="tw-top"><b></b></span><span class="tw-meta"><span class="tw-sub"></span></span></span>
-          <span class="tw-side"></span></a>`;
+          <span class="tw-side"></span></a>`));
         const a = li.querySelector('a');
         a.href = r.url;
         a.title = r.title;
@@ -151,6 +152,20 @@ function runList(body, w, api, ui, { authKey, load, render }) {
 
 const refreshEvery = (w) => ({ label: 'Refresh every', choice: [['5', '5m'], ['15', '15m'], ['30', '30m']], get: () => String(w.data.every || 15), set: (v) => { w.data.every = +v; } });
 
+function showHttpHint(input) {
+  const hint = document.createElement('p');
+  hint.className = 'wcn-hint';
+  hint.textContent = 'This address uses HTTP. Your token travels unencrypted over the network.';
+  input.after(hint);
+  const update = () => {
+    let url;
+    try { url = new URL(input.value.trim()); } catch { /* incomplete address */ }
+    hint.hidden = url?.protocol !== 'http:' || ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  };
+  input.addEventListener('input', update);
+  update();
+}
+
 /* ================= GitLab ================= */
 
 async function gl(auth, path) {
@@ -172,7 +187,9 @@ const glProject = (s, host) => {
   s = String(s || '').trim();
   if (!s) return '';
   try { if (/^https?:/i.test(s)) s = new URL(s).pathname; } catch { /* keep */ }
-  return s.replace(/^\/+|\/+$/g, '').replace(/\/-\/.*$/, '').replace(new RegExp(`^${(host || '').replace(/^https?:\/\//, '')}/`), '');
+  const prefix = host ? host.replace(/^https?:\/\//, '') + '/' : '';
+  const path = s.replace(/^\/+|\/+$/g, '').replace(/\/-\/.*$/, '');
+  return prefix && path.startsWith(prefix) ? path.slice(prefix.length) : path;
 };
 
 const GL_VIEWS = [
@@ -307,7 +324,7 @@ export const teamWidgets = {
       title: 'Connect GitLab',
       render(box, w, { done, close }) {
         getAuth('gitlab:auth').then((auth) => {
-          box.innerHTML = `
+          box.replaceChildren(safeMarkup(`
             <ol class="wcn-steps">
               <li>In GitLab, open <b>Preferences → Access tokens</b> and add a token with the <b>read_api</b> scope.</li>
               <li>Paste it below. For a company GitLab, change the address too.</li>
@@ -320,9 +337,10 @@ export const teamWidgets = {
               <span></span>
               <button type="button" class="btn ghost wcn-cancel">Cancel</button>
               <button type="button" class="btn primary wcn-go">${auth ? 'Save' : 'Connect'}</button>
-            </div>`;
+            </div>`));
           const host = box.querySelector('.tw-host'), token = box.querySelector('.tw-token'), hint = box.querySelector('.wcn-hint'), go = box.querySelector('.wcn-go');
           host.value = auth?.host || 'https://gitlab.com';
+          showHttpHint(host);
           setTimeout(() => token.focus(), 50);
           const submit = async () => {
             const h = glHost(host.value);
@@ -411,7 +429,7 @@ export const teamWidgets = {
       title: 'Connect Jira',
       render(box, w, { done, close }) {
         getAuth('jira:auth').then((auth) => {
-          box.innerHTML = `
+          box.replaceChildren(safeMarkup(`
             <ol class="wcn-steps">
               <li>Your Jira address, like <b>your-team.atlassian.net</b>.</li>
               <li>The email you sign in to Jira with.</li>
@@ -426,10 +444,11 @@ export const teamWidgets = {
               <span></span>
               <button type="button" class="btn ghost wcn-cancel">Cancel</button>
               <button type="button" class="btn primary wcn-go">${auth ? 'Save' : 'Connect'}</button>
-            </div>`;
+            </div>`));
           const site = box.querySelector('.tw-site'), email = box.querySelector('.tw-email'), token = box.querySelector('.tw-token');
           const hint = box.querySelector('.wcn-hint'), go = box.querySelector('.wcn-go');
           site.value = auth?.site?.replace(/^https:\/\//, '') || '';
+          showHttpHint(site);
           email.value = auth?.email || '';
           setTimeout(() => (auth ? token : site).focus(), 50);
           const submit = async () => {

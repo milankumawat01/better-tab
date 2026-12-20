@@ -1,3 +1,4 @@
+import { safeMarkup } from './safe-markup.js';
 // Floating widgets: drag anywhere, snap and stack along the left and right edges.
 //
 // To add a widget type, add an entry to WIDGET_TYPES:
@@ -163,7 +164,7 @@ export const WIDGET_TYPES = {
           const li = document.createElement('li');
           li.className = 'todo-item' + (it.done ? ' done' : '') + (it.star ? ' starred' : '');
           li.draggable = true;
-          li.innerHTML = `<span class="todo-check" aria-hidden="true"></span><span class="todo-text"></span><button type="button" class="todo-star" aria-pressed="${!!it.star}" aria-label="${it.star ? 'Unstar task' : 'Star task'}">${ICONS.star}</button><button type="button" class="todo-del" aria-label="Delete task">${ICONS.x}</button>`;
+          li.replaceChildren(safeMarkup(`<span class="todo-check" aria-hidden="true"></span><span class="todo-text"></span><button type="button" class="todo-star" aria-pressed="${!!it.star}" aria-label="${it.star ? 'Unstar task' : 'Star task'}">${ICONS.star}</button><button type="button" class="todo-del" aria-label="Delete task">${ICONS.x}</button>`));
           li.setAttribute('role', 'checkbox');
           li.setAttribute('aria-checked', String(!!it.done));
           li.tabIndex = 0;
@@ -236,7 +237,7 @@ export const WIDGET_TYPES = {
       function setAdding(on) {
         form.hidden = !on;
         widget.classList.toggle('adding', on);
-        plus.innerHTML = on ? TICK : PLUS;
+        plus.replaceChildren(safeMarkup(on ? TICK : PLUS));
         plus.title = on ? 'Save task' : 'Add a task';
         plus.setAttribute('aria-label', plus.title);
         fit();
@@ -344,10 +345,10 @@ export const WIDGET_TYPES = {
           const li = document.createElement('li');
           li.className = 'wcx-item' + (c.here ? ' here' : '');
           li.dataset.tz = c.tz;
-          li.innerHTML = '<div class="wcx-place"><span class="wcx-city"></span><span class="wcx-meta"></span></div>'
+          li.replaceChildren(safeMarkup('<div class="wcx-place"><span class="wcx-city"></span><span class="wcx-meta"></span></div>'
             + '<div class="wcx-clock"><span class="wcx-time"></span><span class="wcx-ampm"></span></div>'
             + `<div class="wcx-day"><div class="wcx-track"><i class="wcx-dot"></i></div>${solo ? TICKS : ''}</div>`
-            + (solo ? '<div class="wcx-now" aria-hidden="true"><i></i></div>' : '');
+            + (solo ? '<div class="wcx-now" aria-hidden="true"><i></i></div>' : '')));
           li.querySelector('.wcx-city').textContent = c.label || cityOf(c.tz);
           list.append(li);
         }
@@ -465,7 +466,7 @@ export const WIDGET_TYPES = {
           if (d.newTab) { a.target = '_blank'; a.rel = 'noopener'; }
           a.addEventListener('click', (e) => containerLink(e, api.apps.containerFor(app, d.container)));
           a.append(appIcon(app));
-          a.insertAdjacentHTML('beforeend', `<span class="fd-name"></span><button type="button" class="fd-out" title="Remove from folder">${ICONS.x}</button>`);
+          a.append(safeMarkup(`<span class="fd-name"></span><button type="button" class="fd-out" title="Remove from folder">${ICONS.x}</button>`));
           a.querySelector('.fd-name').textContent = app.name;
           const out = a.querySelector('.fd-out');
           out.setAttribute('aria-label', `Remove ${app.name} from this folder`);
@@ -674,7 +675,7 @@ WIDGET_TYPES.pinterest = {
     let note = '';
 
     const message = (text, action) => {
-      box.innerHTML = `<div class="pn-msg">${action ? `<span class="pn-logo">${ICONS.pin}</span>` : ''}<p></p>${action ? '<button type="button"></button>' : ''}</div>`;
+      box.replaceChildren(safeMarkup(`<div class="pn-msg">${action ? `<span class="pn-logo">${ICONS.pin}</span>` : ''}<p></p>${action ? '<button type="button"></button>' : ''}</div>`));
       box.querySelector('p').textContent = text;
       if (action) { const b = box.querySelector('button'); b.textContent = action; b.addEventListener('click', () => api.connect?.()); }
     };
@@ -705,7 +706,7 @@ WIDGET_TYPES.pinterest = {
       if (layout !== 'grid' && pins.length > 1) {
         const nav = document.createElement('div');
         nav.className = 'pn-nav';
-        nav.innerHTML = `<button type="button" aria-label="Previous pin">${ICONS.up}</button><span>${(slide % pins.length) + 1} / ${pins.length}</span><button type="button" aria-label="Next pin">${ICONS.up}</button>`;
+        nav.replaceChildren(safeMarkup(`<button type="button" aria-label="Previous pin">${ICONS.up}</button><span>${(slide % pins.length) + 1} / ${pins.length}</span><button type="button" aria-label="Next pin">${ICONS.up}</button>`));
         const [prev, next] = nav.querySelectorAll('button');
         prev.addEventListener('click', () => { slide = (slide - 1 + pins.length) % pins.length; draw(); });
         next.addEventListener('click', () => { slide = (slide + 1) % pins.length; draw(); });
@@ -725,7 +726,7 @@ WIDGET_TYPES.pinterest = {
         feeds = (d.links || []).map(P.toFeed).filter(Boolean);
         if (!feeds.length) return message('Fresh pins from the boards and people you like.', 'Connect Pinterest');
       }
-      if (!pins.length) box.innerHTML = `<div class="pn-grid loading" style="--cols:3">${'<span class="pn-pin"></span>'.repeat(6)}</div>`;
+      if (!pins.length) box.replaceChildren(safeMarkup(`<div class="pn-grid loading" style="--cols:3">${'<span class="pn-pin"></span>'.repeat(6)}</div>`));
       const { pins: got, failed } = await P.loadPins(feeds, { max: 24, force });
       if (!body.isConnected) return;
       note = failed.length && got.length ? `Couldn’t load ${failed.join(', ')}` : '';
@@ -757,7 +758,7 @@ WIDGET_TYPES.pinterest = {
     render(box, w, { changed, redraw, close }) {
       const d = w.data;
       const acct = d.source === 'account';
-      box.innerHTML = `
+      box.replaceChildren(safeMarkup(`
         <div class="wcn-tabs" role="tablist">
           <button type="button" role="tab" data-src="links" aria-selected="${!acct}">Boards &amp; people</button>
           <button type="button" role="tab" data-src="account" aria-selected="${acct}">My account</button>
@@ -766,7 +767,7 @@ WIDGET_TYPES.pinterest = {
           ? '<ol class="wcn-steps"><li>Sign in with a Pinterest developer app (advanced).</li><li>New pins from everyone you follow show up here.</li></ol>'
           : '<ol class="wcn-steps"><li>Open a Pinterest profile or board you like.</li><li>Copy its address from the address bar, or just type <b>@name</b>.</li><li>Paste it below and press Enter. Add as many as you like.</li></ol>'}
         <div class="wcn-editor"></div>
-        <div class="wcn-actions"><span></span><button type="button" class="btn primary wcn-done">Done</button></div>`;
+        <div class="wcn-actions"><span></span><button type="button" class="btn primary wcn-done">Done</button></div>`));
       box.querySelectorAll('[data-src]').forEach((b) => b.addEventListener('click', () => {
         if (b.dataset.src === (d.source || 'links')) return;
         d.source = b.dataset.src; changed(); redraw();
@@ -803,7 +804,7 @@ function linkEditor(box, w, changed) {
       const f = P.toFeed(l);
       const row = document.createElement('div');
       row.className = 'pn-edit-row';
-      row.innerHTML = `<span></span><button type="button" class="wc-edit-btn" title="Remove">${ICONS.x}</button>`;
+      row.replaceChildren(safeMarkup(`<span></span><button type="button" class="wc-edit-btn" title="Remove">${ICONS.x}</button>`));
       row.querySelector('span').textContent = f?.label || l;
       row.querySelector('button').setAttribute('aria-label', `Remove ${f?.label || l}`);
       row.querySelector('button').addEventListener('click', () => { d.links.splice(i, 1); changed(); draw(); });
@@ -917,7 +918,7 @@ function cityEditor(box, d, changed) {
     d.clocks.forEach((c, i) => {
       const row = document.createElement('div');
       row.className = 'wc-edit-row';
-      row.innerHTML = `<input type="text" maxlength="24"><button type="button" class="wc-edit-btn" title="Move up">${ICONS.up}</button><button type="button" class="wc-edit-btn" title="Remove">${ICONS.x}</button>`;
+      row.replaceChildren(safeMarkup(`<input type="text" maxlength="24"><button type="button" class="wc-edit-btn" title="Move up">${ICONS.up}</button><button type="button" class="wc-edit-btn" title="Remove">${ICONS.x}</button>`));
       const [up, rm] = row.querySelectorAll('button');
       const input = row.querySelector('input');
       input.value = c.label || '';
@@ -935,7 +936,7 @@ function cityEditor(box, d, changed) {
     if (d.clocks.length < MAX_CITIES) {
       const wrap = document.createElement('div');
       wrap.className = 'wc-search';
-      wrap.innerHTML = `<input type="search" class="w-input" placeholder="Search a city or time zone (${d.clocks.length} of ${MAX_CITIES})" aria-label="Search for a city to add" autocomplete="off" spellcheck="false"><div class="wc-results" role="listbox" hidden></div>`;
+      wrap.replaceChildren(safeMarkup(`<input type="search" class="w-input" placeholder="Search a city or time zone (${d.clocks.length} of ${MAX_CITIES})" aria-label="Search for a city to add" autocomplete="off" spellcheck="false"><div class="wc-results" role="listbox" hidden></div>`));
       const q = wrap.querySelector('input');
       const res = wrap.querySelector('.wc-results');
       let found = [];
@@ -943,7 +944,7 @@ function cityEditor(box, d, changed) {
       const show = () => {
         found = findCities(q.value, d.clocks.map((c) => c.tz));
         res.hidden = !q.value.trim();
-        res.innerHTML = found.length ? '' : '<div class="wc-none">No match. Try a bigger city nearby.</div>';
+        res.replaceChildren(safeMarkup(found.length ? '' : '<div class="wc-none">No match. Try a bigger city nearby.</div>'));
         const now = new Date();
         found.forEach(([name, tz], i) => {
           const b = document.createElement('button');
@@ -964,7 +965,7 @@ function cityEditor(box, d, changed) {
       });
       box.append(wrap);
     } else {
-      box.insertAdjacentHTML('beforeend', `<p class="wc-edit-note">That's the most: ${MAX_CITIES} cities. Remove one to add another.</p>`);
+      box.append(safeMarkup(`<p class="wc-edit-note">That's the most: ${MAX_CITIES} cities. Remove one to add another.</p>`));
     }
   };
   draw();
@@ -1156,7 +1157,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     if (key !== gridKey) {
       gridKey = key;
       cellsEl.style.cssText = `left:${left}px;top:${b.top}px;grid-template-columns:repeat(${across},${unit}px);grid-auto-rows:${unit}px;gap:${gapY}px ${gap}px`;
-      cellsEl.innerHTML = '<span></span>'.repeat(across * down);
+      cellsEl.replaceChildren(safeMarkup('<span></span>'.repeat(across * down)));
       Object.assign(layer.querySelector('.w-zone').style, {
         left: b.left + 'px', top: b.top + 'px', width: viewW + 'px', height: (b.bottom - b.top) + 'px',
       });
@@ -1324,7 +1325,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
       + (look === 'own' ? ' theme-own' : look !== 'glass' ? ' bg-' + look : '');
     el.dataset.id = w.id;
     // Every widget gets this same header: icon, name, count. Settings open from the right-click menu.
-    el.innerHTML = `<header class="w-head" title="Drag to move (or press and hold anywhere) · Right-click for settings"><span class="w-icon">${type.icon}</span><span class="w-name"></span><span class="w-count"></span></header><div class="w-body"></div>`;
+    el.replaceChildren(safeMarkup(`<header class="w-head" title="Drag to move (or press and hold anywhere) · Right-click for settings"><span class="w-icon">${type.icon}</span><span class="w-name"></span><span class="w-count"></span></header><div class="w-body"></div>`));
     el.querySelector('.w-name').textContent = w.data.title || type.name;
     const count = el.querySelector('.w-count');
     type.mount(el.querySelector('.w-body'), w, {
@@ -1477,7 +1478,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     menu.innerHTML = '';
     const head = document.createElement('div');
     head.className = 'w-menu-head';
-    head.innerHTML = `<span class="w-menu-icon">${type.icon}</span><div class="w-menu-titles"><div class="w-menu-title"></div><div class="w-menu-kind"></div></div>`;
+    head.replaceChildren(safeMarkup(`<span class="w-menu-icon">${type.icon}</span><div class="w-menu-titles"><div class="w-menu-title"></div><div class="w-menu-kind"></div></div>`));
     head.querySelector('.w-menu-title').textContent = w.data.title || type.name;
     head.querySelector('.w-menu-kind').textContent = w.data.title && w.data.title !== type.name ? type.name : 'Appearance';
     menu.append(head);
@@ -1492,7 +1493,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     const head = document.createElement('div');
     head.className = 'w-menu-head';
     menu.setAttribute('aria-label', 'Settings');
-    head.innerHTML = `<span class="w-menu-icon">${type.icon}</span><div class="w-menu-titles"><div class="w-menu-title"></div><div class="w-menu-kind">Settings</div></div>`;
+    head.replaceChildren(safeMarkup(`<span class="w-menu-icon">${type.icon}</span><div class="w-menu-titles"><div class="w-menu-title"></div><div class="w-menu-kind">Settings</div></div>`));
     head.querySelector('.w-menu-title').textContent = type.connect?.title || w.data.title || type.name;
     menu.append(head);
     if (type.connect) {
@@ -1534,11 +1535,11 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     closeMenu(); closePicker();
     pickFor = w;
     mounted.get(w.id)?.classList.add('w-editing');
-    picker.innerHTML = `
+    picker.replaceChildren(safeMarkup(`
       <div class="w-menu-head"><span class="w-menu-icon">${WIDGET_TYPES.folder.icon}</span><div class="w-menu-titles"><div class="w-menu-title">Add apps</div><div class="w-menu-kind"></div></div></div>
       <input type="search" class="w-input fd-find" placeholder="Search your apps" aria-label="Search your apps" autocomplete="off" spellcheck="false">
       <div class="fd-pick-list" role="listbox" aria-multiselectable="true"></div>
-      <div class="s-row w-actions w-menu-foot"><button type="button" class="w-menu-btn fd-done">Done</button></div>`;
+      <div class="s-row w-actions w-menu-foot"><button type="button" class="w-menu-btn fd-done">Done</button></div>`));
     picker.querySelector('.w-menu-kind').textContent = `to ${w.data.title || 'App folder'}`;
     const find = picker.querySelector('.fd-find');
     find.addEventListener('input', () => drawPicker(w));
@@ -1556,7 +1557,7 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     const mine = (w.data.ids || []).filter((id) => apps.all().some((a) => a.id === id));
     const rows = [...mine.map((id) => apps.all().find((a) => a.id === id)), ...apps.all().filter((a) => !mine.includes(a.id))]
       .filter((a) => !q || a.name.toLowerCase().includes(q));
-    list.innerHTML = rows.length ? '' : `<p class="fd-empty">${q ? 'No app matches that.' : 'No apps yet. Add some to the bar with + first.'}</p>`;
+    list.replaceChildren(safeMarkup(rows.length ? '' : `<p class="fd-empty">${q ? 'No app matches that.' : 'No apps yet. Add some to the bar with + first.'}</p>`));
     for (const app of rows) {
       const on = mine.includes(app.id);
       const b = document.createElement('button');
@@ -2025,18 +2026,22 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
     // Other modes: "Move to Work" when there's one, "Move to…" (then pick) when there are several.
     const others = modes?.others() || [];
     const moveItem = others.length === 1
-      ? `<button type="button" role="menuitem" data-act="mode" data-mode="${others[0].id}"></button>`
+      ? '<button type="button" role="menuitem" data-act="mode"></button>'
       : others.length > 1 ? '<button type="button" role="menuitem" data-act="move-to">Move to…</button>' : '';
     // Types with colours (sticky note): a row of swatches first.
     const colors = WIDGET_TYPES[w.type]?.colors;
     const swatches = colors ? '<div class="ctx-swatches" role="radiogroup" aria-label="Colour">'
       + colors.map(([c, name]) => `<button type="button" role="radio" data-act="color" data-color="${c}" title="${name}" aria-label="${name}" aria-checked="${(w.data.color || colors[0][0]) === c}" style="--sw:${c}"></button>`).join('')
       + '</div><hr>' : '';
-    ctxMenu.innerHTML = swatches + (folderFull ? '<button type="button" role="menuitem" data-act="add-app">Add app</button><hr>' : '')
+    ctxMenu.replaceChildren(safeMarkup(swatches + (folderFull ? '<button type="button" role="menuitem" data-act="add-app">Add app</button><hr>' : '')
       + (canEdit(WIDGET_TYPES[w.type]) ? '<button type="button" role="menuitem" data-act="edit">Settings</button>' : '')
       + '<button type="button" role="menuitem" data-act="settings">Appearance</button>' + moveItem
-      + '<hr><button type="button" role="menuitem" data-act="remove" class="danger">Remove widget</button>';
-    if (others.length === 1) ctxMenu.querySelector('[data-act="mode"]').textContent = `Move to ${others[0].name}`;
+      + '<hr><button type="button" role="menuitem" data-act="remove" class="danger">Remove widget</button>'));
+    if (others.length === 1) {
+      const move = ctxMenu.querySelector('[data-act="mode"]');
+      move.dataset.mode = others[0].id;
+      move.textContent = `Move to ${others[0].name}`;
+    }
     ctxMenu.hidden = false;
     const mw = ctxMenu.offsetWidth, mh = ctxMenu.offsetHeight;
     ctxMenu.style.left = Math.min(e.clientX, innerWidth - mw - 8) + 'px';

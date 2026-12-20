@@ -1,3 +1,4 @@
+import { safeMarkup } from './safe-markup.js';
 // Notes: a small built-in notes app that opens as an overlay over the new tab.
 // Notes live in storage under 'notes' and are shared by every mode.
 import * as store from './store.js';
@@ -47,7 +48,7 @@ function build() {
   panel = document.createElement('div');
   panel.className = 'notes-overlay';
   panel.hidden = true;
-  panel.innerHTML = `
+  panel.replaceChildren(safeMarkup(`
     <div class="nt-scrim"></div>
     <section class="nt-panel" role="dialog" aria-modal="true" aria-label="Notes">
       <aside class="nt-side">
@@ -74,7 +75,7 @@ function build() {
           <button type="button" class="nt-empty-new">New note</button>
         </div>
       </div>
-    </section>`;
+    </section>`));
   document.body.append(panel);
   const $ = (s) => panel.querySelector(s);
   $('.nt-scrim').addEventListener('click', close);
@@ -173,7 +174,7 @@ function drawList() {
     li.setAttribute('role', 'option');
     li.setAttribute('aria-selected', String(n.id === data.current));
     li.tabIndex = 0;
-    li.innerHTML = '<div class="nt-item-title"></div><div class="nt-item-sub"><time></time><span></span></div><button type="button" class="nt-star" aria-label="Star note">' + STAR + '</button><button type="button" class="nt-del" aria-label="Delete note"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg></button>';
+    li.replaceChildren(safeMarkup('<div class="nt-item-title"></div><div class="nt-item-sub"><time></time><span></span></div><button type="button" class="nt-star" aria-label="Star note">' + STAR + '</button><button type="button" class="nt-del" aria-label="Delete note"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg></button>'));
     li.querySelector('.nt-item-title').textContent = titleOf(n);
     li.querySelector('time').textContent = when(n.at);
     li.querySelector('.nt-item-sub span').textContent = snippetOf(n) || 'No more text';

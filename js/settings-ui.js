@@ -1,3 +1,4 @@
+import { safeMarkup } from './safe-markup.js';
 // Declarative settings panel.
 //
 // The panel is built from a schema, so adding a setting is one entry in a list:
@@ -171,7 +172,7 @@ export function buildSettings(container, sections, ctx) {
       head.type = 'button';
       head.className = 's-group-head';
       head.setAttribute('aria-expanded', 'false');
-      head.innerHTML = `<span></span>${CHEVRON}`;
+      head.replaceChildren(safeMarkup(`<span></span>${CHEVRON}`));
       head.firstChild.textContent = item.label;
       const body = document.createElement('div');
       body.className = 's-collapse';
@@ -208,7 +209,7 @@ export function buildSettings(container, sections, ctx) {
     const head = document.createElement('button');
     head.type = 'button';
     head.className = 's-head';
-    head.innerHTML = `<span class="s-icon">${sec.icon || ''}</span><span class="s-head-text"><span class="s-head-title"></span><span class="s-head-sum"></span></span>${CHEVRON}`;
+    head.replaceChildren(safeMarkup(`<span class="s-icon">${sec.icon || ''}</span><span class="s-head-text"><span class="s-head-title"></span><span class="s-head-sum"></span></span>${CHEVRON}`));
     head.querySelector('.s-head-title').textContent = sec.title;
     const sum = head.querySelector('.s-head-sum');
     const body = document.createElement('div');
@@ -289,7 +290,7 @@ export function tidyHints(root) {
     let btn = title.querySelector('.s-info');
     if (long && !btn) {
       btn = document.createElement('button');
-      btn.type = 'button'; btn.className = 's-info'; btn.innerHTML = INFO;
+      btn.type = 'button'; btn.className = 's-info'; btn.replaceChildren(safeMarkup(INFO));
       btn.setAttribute('aria-label', 'More about this setting');
       btn.addEventListener('mouseenter', () => showTip(btn));
       btn.addEventListener('focus', () => showTip(btn));

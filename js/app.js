@@ -1,20 +1,19 @@
 import { note } from './quiet-errors.js'; // first: keeps handled failures off chrome://extensions
+import { safeMarkup } from './safe-markup.js';
 import * as store from './store.js';
 import {
-  normalizeUrl, prettyName, scanPage, resolveIcon, resolveLocalIcon,
+  isSafeUrl, normalizeUrl, prettyName, scanPage, resolveIcon, resolveLocalIcon,
   iconFromImageUrl, iconFromFile, letterTile, SOURCE_LABEL, ICON_PIPELINE,
 } from './icons.js';
 import { fetchCurrent, searchCities, currentPosition, iconSvg, describe } from './weather.js';
 import { buildSettings } from './settings-ui.js';
 import { uiConfirm, uiAlert } from './ui-dialog.js';
 import { createWidgetLayer, WIDGET_TYPES, isKnownWidget } from './widgets.js';
-import { createSearch, ENGINES } from './search.js';
+import { createSearch } from './search.js';
 import { flip, exit, measure, play, reducedMotion } from './motion.js';
 import { openNotes, NOTES_ICON } from './notes.js';
 import { setClock24 } from './timefmt.js';
-import { loadGoogleAccounts } from './google-widget.js';
-import { checkForUpdate, dismissUpdate, currentVersion, REPO } from './updates.js';
-import { canUpdateInPlace, installUpdate, forgetFolder, folderName, JUST_UPDATED } from './updater.js';
+import { currentVersion } from './updates.js';
 import { pictureColors, clockFillFor, swatchBg, BASE_SWATCHES } from './palette.js';
 import {
   listContainers, getContainer, resolveContainer, watchContainers, openInContainer, containerLink,
@@ -51,7 +50,6 @@ const DEFAULT_SETTINGS = {
   watchHotstar: true,      // Keep watching: JioHotstar
   modesOn: true,           // false = one mode: no Chill/Work switcher
   splitModes: false,       // "Separate setups": Chill and Work keep their own settings
-  updateCheck: true,       // once a day, ask GitHub whether a newer BetterTab is out
   weatherOn: false,        // off until you turn it on (it needs a location)
   weatherUnit: 'celsius',  // 'celsius' | 'fahrenheit'
   weatherLoc: null,        // null = not set yet, { auto: true } = my location, else a city { name, lat, lon }
@@ -109,7 +107,7 @@ function loadClock(st = state) {
 }
 
 // Settings that always stay the same in both modes, even with separate setups.
-const SHARED_KEYS = ['searchEngine', 'searchApps', 'searchNewTab', 'searchRemember', 'searchAnywhere', 'searchHints', 'modesOn', 'splitModes', 'showAdvanced', 'brandfetchId', 'weatherLoc', 'builtinClockTop', 'updateCheck'];
+const SHARED_KEYS = ['searchEngine', 'searchApps', 'searchNewTab', 'searchRemember', 'searchAnywhere', 'searchHints', 'modesOn', 'splitModes', 'showAdvanced', 'brandfetchId', 'weatherLoc', 'builtinClockTop'];
 
 /**
  * Bring stored state up to date and line it up with the active mode:
@@ -272,7 +270,7 @@ function freshState() {
 // Older versions had "Person 1 / Person 2" profiles: turn them into Chill / Work,
 // keeping every app (anything from extra profiles goes into Work).
 function migrate(st) {
-  if (st.v >= 2 && MODES.every((m) => st.profiles.some((p) => p.id === m.id))) return st;
+  if (st.v >= 2 && st.profiles?.length) return st;
   const old = st.profiles || [];
   const chillApps = old[0]?.apps || [];
   const workApps = old.slice(1).flatMap((p) => p.apps || []);
@@ -338,7 +336,6 @@ function tick() {
     lastMinute = key;
     clockEl.textContent = `${hh}:${m}`;
     dateEl.textContent = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-    document.title = 'New Tab';
     if (typeof fitTopbar === 'function') requestAnimationFrame(fitTopbar);
   }
   setTimeout(tick, 1000 - now.getMilliseconds() + 5);
@@ -384,7 +381,7 @@ function renderProfiles() {
   nav.innerHTML = '<span class="pill-thumb" aria-hidden="true"></span>';
   for (const p of state.profiles) {
     const b = document.createElement('button');
-    b.innerHTML = (modeMeta(p.id)?.icon || EXTRA_MODE_ICON) + '<span></span>';
+    b.replaceChildren(safeMarkup((modeMeta(p.id)?.icon || EXTRA_MODE_ICON) + '<span></span>'));
     b.querySelector('span').textContent = p.name;
     b.title = `${p.name} mode`;
     b.dataset.mode = p.id;
@@ -876,8 +873,14 @@ dock.addEventListener('contextmenu', (e) => {
   const idx = apps.indexOf(menuApp);
   menu.querySelector('[data-act="left"]').disabled = idx === 0;
   menu.querySelector('[data-act="right"]').disabled = idx === apps.length - 1;
-  const other = state.profiles.find((p) => p.id !== state.activeProfile);
-  menu.querySelector('[data-act="swap-mode"]').textContent = `Move to ${other.name}`;
+  $('#menuModes').replaceChildren(...state.profiles.filter((p) => p.id !== state.activeProfile).map((p) => {
+    const button = document.createElement('button');
+    button.setAttribute('role', 'menuitem');
+    button.dataset.act = 'swap-mode';
+    button.dataset.mode = p.id;
+    button.textContent = `Move to ${p.name}`;
+    return button;
+  }));
   menu.hidden = false;
   const { innerWidth: W, innerHeight: H } = window;
   const mw = menu.offsetWidth, mh = menu.offsetHeight;
@@ -940,7 +943,8 @@ menu.addEventListener('click', async (e) => {
       break;
     }
     case 'swap-mode': {
-      const other = state.profiles.find((p) => p.id !== state.activeProfile);
+      const other = state.profiles.find((p) => p.id === button.dataset.mode && p.id !== state.activeProfile);
+      if (i < 0 || !other) break;
       apps.splice(i, 1);
       other.apps.push(menuApp);
       save(); renderDock();
@@ -1214,7 +1218,7 @@ const quick = { seq: 0, url: '', icon: null, custom: false, busy: false, nameTou
 const qUrl = $('#asUrl'), qName = $('#asName'), qBtn = $('#asAddBtn'), qIcon = $('#asAddIcon'), qNote = $('#asAddNote');
 const ICON_SVG = qIcon.innerHTML;
 function drawQuick(note) {
-  qIcon.innerHTML = quick.busy && !quick.custom ? '<span class="spinner"></span>' : quick.icon ? '' : ICON_SVG;
+  qIcon.replaceChildren(safeMarkup(quick.busy && !quick.custom ? '<span class="spinner"></span>' : quick.icon ? '' : ICON_SVG));
   if (quick.icon && !(quick.busy && !quick.custom)) {
     const img = document.createElement('img');
     img.alt = '';
@@ -1362,7 +1366,7 @@ async function renderPopular({ fan = false } = {}) {
     b.className = 'pop-item' + (have.has(host) ? ' added' : '');
     b.title = have.has(host) ? `Remove ${name} from your bar` : `Add ${name}`;
     b.setAttribute('aria-pressed', String(have.has(host)));
-    b.innerHTML = `<span class="pop-icon${hit ? ' full' : ''}"><img alt=""></span><span class="pop-name"></span><span class="pop-tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>`;
+    b.replaceChildren(safeMarkup(`<span class="pop-icon${hit ? ' full' : ''}"><img alt=""></span><span class="pop-name"></span><span class="pop-tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>`));
     b.querySelector('.pop-name').textContent = name;
     const img = b.querySelector('img');
     img.referrerPolicy = 'strict-origin-when-cross-origin';
@@ -1421,7 +1425,7 @@ function notesPopItem() {
     b.title = on ? 'Remove Notes from your bar' : 'Add Notes';
     b.setAttribute('aria-pressed', String(on));
   };
-  b.innerHTML = `<span class="pop-icon full"><img alt="" src="${NOTES_ICON}"></span><span class="pop-name">Notes</span><span class="pop-tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>`;
+  b.replaceChildren(safeMarkup(`<span class="pop-icon full"><img alt="" src="${NOTES_ICON}"></span><span class="pop-name">Notes</span><span class="pop-tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>`));
   b.addEventListener('click', async () => {
     const apps = profile().apps;
     const i = apps.findIndex((a) => a.builtin === 'notes');
@@ -1548,27 +1552,13 @@ const SETTINGS = [
     id: 'search',
     title: 'Search',
     icon: ICON.search,
-    summary: () => (!searchShown() ? (modesOn() ? `Off in ${profile().name}` : 'Off') : `${(ENGINES.find((e) => e.id === state.settings.searchEngine) || ENGINES[0]).name}${state.settings.searchApps === false ? '' : ' · finds your apps too'}`),
+    summary: () => (!searchShown() ? 'Off' : 'Apps and browser search'),
     items: [
       {
         type: 'toggle', label: 'Show search bar',
         hint: () => (modesOn() ? `Just for ${profile().name} mode` : ''),
         get: () => searchShown(), set: (v) => { profile().showSearch = v; save(); },
         onChange: () => applySearchOn(),
-      },
-      {
-        type: 'custom', when: () => searchShown(),
-        render: (el) => { el.innerHTML = '<div class="s-label"><div class="s-title">Search with</div><div class="s-hint">You can also pick it in the search bar</div></div><select class="s-select" id="engineSelect"></select>'; el.querySelector('select').addEventListener('change', (e) => { state.settings.searchEngine = e.target.value; save(); searchUI.refresh(); settingsUI.refresh(); }); },
-        refresh: () => {
-          const sel = $('#engineSelect');
-          if (!sel.options.length) for (const e of ENGINES) sel.add(new Option(e.name, e.id));
-          sel.value = state.settings.searchEngine || 'google';
-        },
-      },
-      {
-        type: 'toggle', label: 'Remember last service', advanced: true, when: () => searchShown(),
-        hint: () => (state.settings.searchRemember === false ? 'Each new tab starts with the service above' : 'The one you pick in the search bar becomes the default'),
-        get: () => state.settings.searchRemember !== false, set: (v) => { state.settings.searchRemember = v; save(); },
       },
       {
         type: 'toggle', label: 'Find my apps', advanced: true, when: () => searchShown(),
@@ -1771,42 +1761,11 @@ const SETTINGS = [
     id: 'about',
     title: 'About',
     icon: ICON.about,
-    summary: () => `BetterTab ${appVersion}${updateFound ? ` · ${updateFound.version} is out` : ''}`,
-    items: [
-      {
-        type: 'toggle', key: 'updateCheck', label: 'Tell me about new versions',
-        hint: 'Checks GitHub once a day and shows a small notice',
-        onChange: (v) => { if (v) showUpdate(); else hideUpdate(); },
-      },
-      {
-        type: 'buttons', label: 'Updates', hint: () => updateHint,
-        buttons: [
-          { label: 'Check now', onClick: async () => {
-            updateHint = 'Checking…'; settingsUI.refresh();
-            try {
-              updateFound = await checkForUpdate({ force: true, ignoreDismissed: true });
-              updateHint = updateFound ? `BetterTab ${updateFound.version} is out` : `You have the latest version (${appVersion})`;
-              if (updateFound) showUpdate({ again: true });
-            } catch { updateHint = 'Couldn’t reach GitHub. Try again later.'; }
-            settingsUI.refresh();
-          } },
-          { label: 'Releases', onClick: () => window.open(`https://github.com/${REPO}/releases`, '_blank', 'noopener') },
-        ],
-      },
-      {
-        type: 'buttons', label: 'Install here', when: () => canUpdateInPlace(),
-        hint: () => (updateFolder ? `Updates install into your “${updateFolder}” folder. Update now installs the latest version from GitHub.` : 'Update now installs the latest version from GitHub. The first time, it asks for the folder BetterTab is installed in.'),
-        buttons: [
-          { label: 'Update now', kind: 'primary', onClick: async () => {
-            try { updateFound = await checkForUpdate({ force: true, ignoreDismissed: true }); } catch { updateFound = null; }
-            if (!updateFound) { updateHint = `You have the latest version (${appVersion})`; settingsUI.refresh(); return; }
-            showUpdate({ again: true });
-            await runUpdate(updateFound, $('#updNote'), null);
-          } },
-          { label: 'Forget folder', onClick: async () => { await forgetFolder(); updateFolder = ''; settingsUI.refresh(); } },
-        ],
-      },
-    ],
+    summary: () => `ModeHarbor ${appVersion}`,
+    items: [{
+      type: 'buttons', label: 'Updates', hint: 'Firefox Add-ons manages updates for this build.',
+      buttons: [{ label: 'Project source', onClick: () => window.open('https://github.com/milankumawat01/better-tab/tree/release/modeharbor-amo', '_blank', 'noopener') }],
+    }],
   },
 ];
 
@@ -1838,7 +1797,7 @@ async function resetClock() {
 
 async function exportBackup() {
   const all = await store.getAll();
-  for (const k of Object.keys(all)) if (/^(pinterest|gitlab|jira|gacc|upd):/.test(k) || k === POP_KEY) delete all[k]; // sign-in and caches stay on this computer
+  for (const k of Object.keys(all)) if (/^(pinterest|gitlab|jira|gacc|upd|watch):/.test(k) || k === POP_KEY) delete all[k]; // sign-ins, caches and watch history stay on this computer
   // The Events widget's calendar link is a secret address (anyone with it can read the calendar):
   // it stays on this computer too. After a restore, the widget asks to connect again.
   for (const p of all.state?.profiles || []) {
@@ -1854,7 +1813,7 @@ async function exportBackup() {
 async function resetEverything() {
   if (!(await uiConfirm({
     title: 'Reset everything?',
-    message: 'BetterTab goes back to brand new. Apps, modes, widgets, notes, wallpapers and settings are removed. This can’t be undone.',
+    message: 'ModeHarbor goes back to brand new. Apps, modes, widgets, notes, wallpapers and settings are removed. This can’t be undone.',
     confirmLabel: 'Reset everything',
     danger: true,
   }))) return;
@@ -1881,7 +1840,8 @@ function checkBackup(data) {
     if (!obj(p) || typeof p.id !== 'string' || !p.id || p.id.length > 60) throw new Error('bad mode');
     if (p.apps != null && !Array.isArray(p.apps)) throw new Error('bad apps');
     if (p.widgets != null && !Array.isArray(p.widgets)) throw new Error('bad widgets');
-    p.apps = (p.apps || []).filter((a) => obj(a) && typeof a.id === 'string' && typeof a.url === 'string');
+    p.apps = (p.apps || []).filter((a) => obj(a) && typeof a.id === 'string' && (a.builtin === 'notes' || isSafeUrl(a.url)));
+    for (const a of p.apps) if (a.builtin === 'notes') a.url = NOTES_URL;
     // Unknown widget types are skipped so the rest of the backup still imports.
     p.widgets = (p.widgets || []).filter((w) => obj(w) && typeof w.id === 'string' && typeof w.type === 'string' && isKnownWidget(w.type));
     if (typeof p.name !== 'string') p.name = p.id;
@@ -1978,9 +1938,13 @@ function renderModeList() {
     input.addEventListener('change', () => { p.name = input.value.trim() || 'Mode'; save(); renderProfiles(); settingsUI.refresh(); });
     const del = document.createElement('button');
     del.type = 'button'; del.className = 'btn sm danger-ghost'; del.textContent = 'Delete';
+    del.disabled = state.profiles.length === 1;
     del.addEventListener('click', async () => {
       if (!(await uiConfirm({ title: `Delete “${p.name}”?`, message: `${p.apps.length ? `Its ${p.apps.length} app${p.apps.length === 1 ? '' : 's'} and widgets are` : 'Its widgets are'} deleted too. Your other modes aren’t affected.`, confirmLabel: 'Delete mode', danger: true }))) return;
-      if (state.activeProfile === p.id) await switchMode('chill');
+      const fallback = state.profiles.find((x) => x !== p);
+      if (!fallback) return;
+      if (state.activeProfile === p.id) await switchMode(fallback.id);
+      if (state.activeProfile === p.id) return;
       state.profiles = state.profiles.filter((x) => x !== p);
       delete state.modeSettings?.[p.id];
       await store.remove(p.apps.map((a) => 'icon:' + a.id));
@@ -2127,7 +2091,7 @@ function renderClockColors(el) {
     ...wallPalette.map((c, i) => ({ id: 'w' + i, label: `From the wallpaper (${c})`, bg: swatchBg(c) })),
   ];
   const mini = !!st.clockMini;
-  el.innerHTML = `<div class="s-label"><div class="s-title">Colour</div><div class="s-hint">${mini ? 'White or dark in the top bar' : 'Five picked from your wallpaper, or choose your own'}</div></div><div class="cc-row" role="radiogroup" aria-label="Clock colour"></div>`;
+  el.replaceChildren(safeMarkup(`<div class="s-label"><div class="s-title">Colour</div><div class="s-hint">${mini ? 'White or dark in the top bar' : 'Five picked from your wallpaper, or choose your own'}</div></div><div class="cc-row" role="radiogroup" aria-label="Clock colour"></div>`));
   const row = el.querySelector('.cc-row');
   // The swatch that's showing is the one ticked, so a clock that turned dark on a light wallpaper shows Dark.
   const mark = () => { const t = clockTone(); row.querySelectorAll('.cc-swatch').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.id === t))); };
@@ -2454,7 +2418,7 @@ async function weatherCoords() {
 
 function paintWeather(w) {
   if (!w || !state.settings.weatherOn) { wxEl.hidden = true; return; }
-  $('#wxIcon').innerHTML = iconSvg(w.code, w.isDay);
+  $('#wxIcon').replaceChildren(safeMarkup(iconSvg(w.code, w.isDay)));
   $('#wxTemp').textContent = `${Math.round(w.temp)}°${w.unit === 'fahrenheit' ? 'F' : 'C'}`;
   wxEl.title = [describe(w.code), w.name].filter(Boolean).join(' · ');
   wxEl.hidden = false;
@@ -2535,7 +2499,7 @@ async function runCitySearch() {
   box.innerHTML = '<div class="msg">Searching…</div>';
   try {
     const list = await searchCities(q);
-    box.innerHTML = list.length ? '' : '<div class="msg">No places found</div>';
+    box.replaceChildren(safeMarkup(list.length ? '' : '<div class="msg">No places found</div>'));
     for (const c of list) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -2688,10 +2652,10 @@ function watchCard(svc, rec) {
     img.alt = '';
     img.referrerPolicy = 'no-referrer';
     img.src = rec.poster;
-    img.onerror = () => { thumb.innerHTML = play; };
+    img.onerror = () => { thumb.replaceChildren(safeMarkup(play)); };
     thumb.append(img);
   } else {
-    thumb.innerHTML = play;
+    thumb.replaceChildren(safeMarkup(play));
   }
 
   const body = document.createElement('div');
@@ -2714,7 +2678,9 @@ function watchCard(svc, rec) {
   ep.textContent = [episodeLabel(rec) || rec.sub, timeLeft(rec.duration - rec.position)].filter(Boolean).join(' · ');
   const bar = document.createElement('div');
   bar.className = 'wc-bar';
-  bar.innerHTML = `<span style="width:${(pct * 100).toFixed(1)}%"></span>`;
+  const progress = document.createElement('span');
+  progress.style.width = `${(pct * 100).toFixed(1)}%`;
+  bar.append(progress);
   body.append(service, title, ep, bar);
 
   const x = document.createElement('button');
@@ -2737,7 +2703,6 @@ function watchCard(svc, rec) {
 /* ============================ search ============================ */
 
 const searchEl = $('#search');
-let tabEngine = null;
 const searchUI = createSearch({
   root: searchEl,
   // Apps from every mode, the current mode's first, without duplicates.
@@ -2748,9 +2713,6 @@ const searchUI = createSearch({
   },
   iconFor: (a) => iconSrc(a),
   containerFor: (app) => resolveContainer(app, profile()),
-  // With "Remember last service" off, a pick in the bar lasts for this tab only.
-  getEngine: () => tabEngine || state?.settings?.searchEngine || 'google',
-  setEngine: (id) => { if (state.settings.searchRemember === false) tabEngine = id; else { tabEngine = null; state.settings.searchEngine = id; save(); } },
   getOptions: () => ({
     apps: state?.settings?.searchApps !== false,
     newTab: !!state?.settings?.searchNewTab,
@@ -2820,116 +2782,8 @@ const widgets = createWidgetLayer({
 
 /* ============================ boot ============================ */
 
-// Look again when you come back to the tab (e.g. after opening Gmail).
-document.addEventListener('visibilitychange', () => { if (!document.hidden && state) addGoogleFolder(); });
-// The first time Gmail accounts are found on this browser, a "Gmail accounts" widget is added
-// for them (once; remove it and it stays gone, and it's always in + → Widgets).
-async function addGoogleFolder() {
-  if (state.gaccAdded) return;
-  const list = await loadGoogleAccounts().catch(() => []);
-  if (!list.length) return; // not signed in to Gmail yet: try again later
-  state.gaccAdded = true;
-  save();
-  if (!state.profiles.some((p) => (p.widgets || []).some((w) => w.type === 'gaccounts'))) {
-    if (state.settings.widgetsShown === false) { state.settings.widgetsShown = true; applyWidgetsShown(); }
-    widgets.add('gaccounts');
-  }
-}
-
-/* ---------- "A new version is out" (js/updates.js) ---------- */
-let appVersion = '', updateFound = null, updateHint = 'Checks for a new version once a day', updateFolder = '';
-folderName().then((n) => { updateFolder = n; }).catch(() => {});
-currentVersion().then((v) => { appVersion = v; });
-function hideUpdate() {
-  const el = $('#updNote');
-  if (!el) return;
-  el.classList.remove('in');
-  setTimeout(() => el.remove(), 300);
-}
-const X_ICON = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>';
-const NOTE_SUB = (inPlace, firefox = false) => {
-  if (inPlace) return 'Installs in a few seconds. Your settings, notes and wallpapers stay.';
-  if (firefox) return 'Pull the latest source, run node scripts/package.mjs firefox, then reload BetterTab in about:debugging.';
-  return 'Download it, unzip it over your BetterTab folder, then press ↻ on the extensions page.';
-};
-
-/** The update card: BetterTab's icon, the version change, a progress bar while it installs. */
-async function showUpdate({ again = false } = {}) {
-  if (state.settings.updateCheck === false) return;
-  const rel = again ? updateFound : await checkForUpdate().catch(() => null);
-  if (!rel) return;
-  updateFound = rel;
-  $('#updNote')?.remove();
-  const el = document.createElement('div');
-  el.id = 'updNote';
-  el.className = 'upd-note';
-  el.setAttribute('role', 'status');
-  const inPlace = canUpdateInPlace();
-  const firefox = location.protocol === 'moz-extension:';
-  el.innerHTML = `
-    <div class="upd-top">
-      <img class="upd-logo" src="assets/icon48.png" alt="">
-      <div class="upd-titles"><span class="upd-kicker">Update available</span><b class="upd-title"></b><span class="upd-ver"></span></div>
-      <button type="button" class="upd-x" aria-label="Dismiss until the next version" title="Dismiss until the next version">${X_ICON}</button>
-    </div>
-    <p class="upd-sub"></p>
-    <div class="upd-bar" hidden><span></span></div>
-    <div class="upd-btns">${inPlace ? '<button type="button" class="upd-btn primary wide" data-k="go">Update now</button>' : ''}<a class="upd-btn" target="_blank" rel="noopener" data-k="notes">What’s new</a>${firefox ? '' : `<a class="upd-btn${inPlace ? '' : ' primary'}" target="_blank" rel="noopener" data-k="dl">Download</a>`}</div>`;
-  el.querySelector('.upd-title').textContent = `BetterTab ${rel.version}`;
-  el.querySelector('.upd-ver').textContent = appVersion ? `You have ${appVersion}` : '';
-  el.querySelector('.upd-sub').textContent = NOTE_SUB(inPlace, firefox);
-  el.querySelector('[data-k="notes"]').href = rel.notes;
-  if (!firefox) el.querySelector('[data-k="dl"]').href = rel.download;
-  el.querySelector('[data-k="go"]')?.addEventListener('click', (e) => runUpdate(rel, el, e.currentTarget));
-  el.querySelector('.upd-x').addEventListener('click', () => { dismissUpdate(rel.version); hideUpdate(); });
-  document.body.append(el);
-  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')));
-}
-
-// Before the folder picker opens (first time only): say exactly which folder to choose.
-const askForFolder = () => uiConfirm({
-  title: 'Choose your BetterTab folder',
-  message: 'Next, pick the folder BetterTab is installed in: the one you chose with “Load unpacked”, with manifest.json inside. Then allow BetterTab to edit it.\n\nNot sure where it is? Open chrome://extensions, click Details on BetterTab and look at “Loaded from”.',
-  confirmLabel: 'Choose folder',
-});
-
-// "Update now" (js/updater.js): writes the new release into the BetterTab folder, then reloads.
-async function runUpdate(rel, note, btn) {
-  const sub = note?.querySelector('.upd-sub'), bar = note?.querySelector('.upd-bar');
-  const say = (t, bad = false) => { if (sub) { sub.textContent = t; sub.classList.toggle('upd-err', bad); } else if (bad) uiAlert({ title: 'Couldn’t update', message: t }); };
-  const progress = (f) => {
-    if (!bar) return;
-    bar.hidden = f == null;
-    if (f != null) bar.firstElementChild.style.width = `${Math.round(f * 100)}%`;
-  };
-  if (btn) { btn.disabled = true; btn.textContent = 'Updating…'; }
-  note?.classList.add('busy');
-  try {
-    await installUpdate(rel, (t, f) => { say(t); progress(f); }, { beforePick: askForFolder });
-    note?.classList.add('done');
-  } catch (e) {
-    note?.classList.remove('busy');
-    progress(null);
-    if (btn) { btn.disabled = false; btn.textContent = 'Update now'; }
-    if (e?.name === 'AbortError') { say(NOTE_SUB(true)); return; } // closed the folder picker
-    say(`${e?.message || 'The update didn’t finish.'} You can also use Download.`, true);
-  }
-}
-// After an update: a short confirmation on the next new tab.
-async function sayUpdated() {
-  const v = (await store.get(JUST_UPDATED))[JUST_UPDATED];
-  if (!v) return;
-  store.remove(JUST_UPDATED);
-  if (v !== appVersion && v !== (await currentVersion())) return; // didn't take (e.g. not reloaded from that folder)
-  const el = document.createElement('div');
-  el.className = 'upd-note upd-done';
-  el.setAttribute('role', 'status');
-  el.innerHTML = `<div class="upd-top"><img class="upd-logo" src="assets/icon48.png" alt=""><div class="upd-titles"><span class="upd-kicker upd-ok">Updated</span><b class="upd-title"></b><span class="upd-ver">Your settings, notes and wallpapers are all here.</span></div></div>`;
-  el.querySelector('.upd-title').textContent = `BetterTab ${v}`;
-  document.body.append(el);
-  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')));
-  setTimeout(() => { el.classList.remove('in'); setTimeout(() => el.remove(), 400); }, 5000);
-}
+let appVersion = '';
+currentVersion().then((version) => { appVersion = version; });
 
 async function boot() {
   store.remove('watch:youtube'); // Keep watching no longer supports YouTube
@@ -2954,11 +2808,8 @@ async function boot() {
   await renderContinue().catch(() => {});
   showWidgetsFirst();
   refreshWeather();
-  addGoogleFolder();
   setTimeout(showClockFirst, 1500); // a wallpaper that never loads still gets its clock
   setTimeout(showWidgetsFirst, 1500); // and widgets show even if something above got stuck
-  setTimeout(() => showUpdate(), 1500); // after the page has settled
-  setTimeout(() => sayUpdated(), 900);
 
   setTimeout(() => { booted = true; }, 600);
   // Notes opens from its tile, search or a folder via #notes.
@@ -3003,13 +2854,13 @@ async function boot() {
 // If BetterTab can't start (saved data damaged in some unexpected way), show a way out instead of
 // a blank new tab: save a copy of what's there, or start fresh. Notes and wallpapers are kept.
 function showRecovery(err) {
-  note('BetterTab could not start', err);
+  note('ModeHarbor could not start', err);
   if (document.getElementById('btRecover')) return;
   const box = document.createElement('div');
   box.id = 'btRecover';
   box.className = 'bt-recover';
   box.innerHTML = `<div class="bt-recover-card" role="alertdialog" aria-labelledby="btRecoverTitle">
-      <h2 id="btRecoverTitle">BetterTab couldn’t start</h2>
+      <h2 id="btRecoverTitle">ModeHarbor couldn’t start</h2>
       <p>Your saved setup looks damaged. You can keep a copy of it, then start fresh. Your notes and wallpapers stay.</p>
       <div class="bt-recover-btns"><button type="button" data-k="save">Save a copy</button><button type="button" class="primary" data-k="fresh">Start fresh</button></div>
     </div>`;

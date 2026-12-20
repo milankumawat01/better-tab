@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "BetterTab",
-  "version": "1.0.1",
-  "description": "A TV-style new tab page with a clock behind the mountains and a dock of your own apps.",
+  "name": "ModeHarbor",
+  "version": "1.0.3",
+  "description": "A container-aware new tab for Firefox with separate app docks, modes, widgets and wallpapers.",
+  "incognito": "not_allowed",
   "background": {
     "scripts": [
       "js/background.js"
@@ -14,18 +15,18 @@
   "content_scripts": [
     {
       "matches": [
-        "*://*.primevideo.com/*",
-        "*://*.amazon.in/gp/video/*",
-        "*://*.amazon.com/gp/video/*",
-        "*://*.amazon.co.uk/gp/video/*",
-        "*://*.amazon.de/gp/video/*",
-        "*://*.amazon.ca/gp/video/*",
-        "*://*.amazon.com.au/gp/video/*",
-        "*://*.amazon.com.mx/gp/video/*",
-        "*://*.amazon.co.jp/gp/video/*",
-        "*://*.amazon.fr/gp/video/*",
-        "*://*.amazon.es/gp/video/*",
-        "*://*.amazon.it/gp/video/*"
+        "https://*.primevideo.com/*",
+        "https://*.amazon.in/gp/video/*",
+        "https://*.amazon.com/gp/video/*",
+        "https://*.amazon.co.uk/gp/video/*",
+        "https://*.amazon.de/gp/video/*",
+        "https://*.amazon.ca/gp/video/*",
+        "https://*.amazon.com.au/gp/video/*",
+        "https://*.amazon.com.mx/gp/video/*",
+        "https://*.amazon.co.jp/gp/video/*",
+        "https://*.amazon.fr/gp/video/*",
+        "https://*.amazon.es/gp/video/*",
+        "https://*.amazon.it/gp/video/*"
       ],
       "js": [
         "js/watch-prime.js"
@@ -34,7 +35,7 @@
     },
     {
       "matches": [
-        "*://www.netflix.com/*"
+        "https://www.netflix.com/*"
       ],
       "js": [
         "js/watch-core.js",
@@ -44,8 +45,8 @@
     },
     {
       "matches": [
-        "*://*.hotstar.com/*",
-        "*://*.jiohotstar.com/*"
+        "https://*.hotstar.com/*",
+        "https://*.jiohotstar.com/*"
       ],
       "js": [
         "js/watch-core.js",
@@ -61,10 +62,10 @@
     "identity",
     "contextualIdentities",
     "cookies",
-    "declarativeNetRequestWithHostAccess"
+    "search"
   ],
   "host_permissions": [
-    "<all_urls>"
+    "https://*/*"
   ],
   "icons": {
     "16": "assets/icon16.png",
@@ -73,12 +74,25 @@
     "128": "assets/icon128.png"
   },
   "content_security_policy": {
-    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' https:; img-src 'self' https: data: blob:;"
   },
   "browser_specific_settings": {
     "gecko": {
-      "id": "bettertab@rahul-codes-insta.github.io",
-      "strict_min_version": "128.0"
+      "id": "bettertab-zen@milankumawat01.github.io",
+      "strict_min_version": "148.0",
+      "data_collection_permissions": {
+        "required": [
+          "authenticationInfo",
+          "browsingActivity",
+          "locationInfo",
+          "personallyIdentifyingInfo",
+          "searchTerms",
+          "websiteContent"
+        ],
+        "optional": [
+          "technicalAndInteraction"
+        ]
+      }
     }
   }
 }

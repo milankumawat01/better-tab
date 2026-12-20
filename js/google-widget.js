@@ -1,3 +1,4 @@
+import { safeMarkup } from './safe-markup.js';
 // Gmail accounts: every Gmail account signed in on this browser, in Gmail's own order (/u/0, /u/1,
 // …). Click one to open its inbox.
 //
@@ -105,12 +106,12 @@ export const googleWidgets = {
     create: () => ({ open: 'gmail', hidden: [], showDomain: true }),
     mount(body, w, api) {
       const d = w.data;
-      body.innerHTML = `
+      body.replaceChildren(safeMarkup(`
         <div class="gm">
           <div class="gm-head"><span class="gm-logo">${GMAIL}</span><span class="gm-title">Gmail</span><button type="button" class="gm-refresh" aria-label="Check for accounts now" title="Check for accounts now">${REFRESH}</button></div>
           <ul class="gm-list" aria-label="Gmail accounts"></ul>
           <div class="gm-empty" hidden><p></p><a class="gm-open" target="_blank" rel="noopener" href="https://mail.google.com/mail/u/0/#inbox">Open Gmail</a></div>
-        </div>`;
+        </div>`));
       const list = body.querySelector('.gm-list'), empty = body.querySelector('.gm-empty');
       let all = [];
       let drawRequest = 0;
@@ -123,7 +124,7 @@ export const googleWidgets = {
         const mappings = hasContainers() && shown.length ? await store.get(shown.map((a) => containerKey(a.email))) : {};
         if (request !== drawRequest) return;
         const svc = SERVICES[d.open] || SERVICES.gmail;
-        body.querySelector('.gm-logo').innerHTML = svc.logo;
+        body.querySelector('.gm-logo').replaceChildren(safeMarkup(svc.logo));
         body.querySelector('.gm-title').textContent = svc.label;
         list.setAttribute('aria-label', `${svc.label} accounts`);
         const open = empty.querySelector('.gm-open');
@@ -152,7 +153,7 @@ export const googleWidgets = {
           const x = document.createElement('button');
           x.type = 'button';
           x.className = 'gm-x';
-          x.innerHTML = X;
+          x.replaceChildren(safeMarkup(X));
           x.title = 'Remove from this list';
           x.setAttribute('aria-label', `Remove ${acc.email} from this list`);
           x.addEventListener('click', () => {

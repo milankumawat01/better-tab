@@ -1,3 +1,4 @@
+import { safeMarkup } from './safe-markup.js';
 // In-app pop-ups that replace the browser's confirm() and alert().
 //   if (await uiConfirm({ title, message, confirmLabel: 'Delete', danger: true })) …
 //   await uiAlert({ title, message });
@@ -46,7 +47,7 @@ function open({ title, message, confirmLabel = 'OK', cancelLabel = 'Cancel', dan
   return new Promise((resolve) => {
     const d = document.createElement('dialog');
     d.className = 'ui-pop';
-    d.innerHTML = `<h3></h3><p></p><div class="ui-actions">${alertOnly ? '' : '<button type="button" class="ui-cancel"></button>'}<button type="button" class="ui-ok"></button></div>`;
+    d.replaceChildren(safeMarkup(`<h3></h3><p></p><div class="ui-actions">${alertOnly ? '' : '<button type="button" class="ui-cancel"></button>'}<button type="button" class="ui-ok"></button></div>`));
     d.querySelector('h3').textContent = title || '';
     d.querySelector('p').textContent = message || '';
     const ok = d.querySelector('.ui-ok');

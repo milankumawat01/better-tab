@@ -2,3 +2,6 @@
 # They stay in the repository for anyone working on the code.
 tests/ export-ignore
 .gitattributes export-ignore
+
+# AMO compares bundled library files against the official release checksums.
+vendor/ort/*.mjs -text
