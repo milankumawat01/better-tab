@@ -276,6 +276,21 @@ body.night .dock:hover, body.night .dock:focus-within { opacity: 1; }
 }
 @keyframes shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
 .tile.dragging { opacity: .35; }
+.c-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--container-color);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.5);
+}
+.tile > .c-dot { position: absolute; inset: 6px 6px auto auto; z-index: 1; }
+.container-picker { max-width: 100%; color-scheme: dark; }
+.container-field { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-block: 6px; }
+#menuContainers { padding-inline-start: 12px; }
+#menuContainers .c-dot { margin-inline-end: 6px; }
+#menu { max-height: calc(100vh - 16px); overflow: auto; }
 .tile.drop-before { box-shadow: -6px 0 0 -2px #fff; }
 .tile.drop-after { box-shadow: 6px 0 0 -2px #fff; }
 

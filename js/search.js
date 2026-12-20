@@ -1,6 +1,7 @@
 // Search bar: one box for your apps and the web.
 // Typing shows matching apps; Enter opens the top app, or searches with the
 // chosen service. Shift+Enter always searches. The chosen service is remembered.
+import { containerDot, openInContainer } from './containers.js';
 
 export const ENGINES = [
   { id: 'google', ph: 'Search Google or jump to an app', name: 'Google', host: 'google.com', url: (q) => `https://www.google.com/search?q=${q}` },
@@ -45,7 +46,7 @@ function score(app, q) {
   return i === q.length ? 30 : 0;                                   // letters in order
 }
 
-export function createSearch({ root, getApps, iconFor, getEngine, setEngine, getOptions = () => ({}) }) {
+export function createSearch({ root, getApps, iconFor, getEngine, setEngine, containerFor, getOptions = () => ({}) }) {
   root.innerHTML = `
     <div class="sr-results" id="srResults" aria-live="polite"><div class="sr-label">Apps</div><div class="sr-apps" role="listbox"></div></div>
     <div class="sr-menu" id="srMenu" role="listbox" aria-label="Search with"></div>
@@ -157,9 +158,18 @@ export function createSearch({ root, getApps, iconFor, getEngine, setEngine, get
         b.querySelector('img').src = iconFor(a);
         b.querySelector('span').textContent = a.name;
         b.addEventListener('mousedown', (e) => e.preventDefault()); // keep focus in the box
-        b.addEventListener('click', () => go(a.url));
+        b.addEventListener('click', () => {
+          const app = matches.find((item) => item.url === b.dataset.url);
+          if (app) go(app.url, containerFor?.(app));
+        });
         b.addEventListener('animationend', () => b.classList.remove('enter'));
       }
+      b.querySelector('.c-dot')?.remove();
+      const identity = containerFor?.(a);
+      if (identity) b.append(containerDot(identity));
+      b.title = identity ? `${identity.name} container` : '';
+      if (identity) b.setAttribute('aria-label', `${a.name}, ${identity.name} container`);
+      else b.removeAttribute('aria-label');
       const moved = !had || had.i !== i;
       const playing = !moved && b.classList.contains('enter');
       b.className = 'sr-app' + (i === sel ? ' sel' : '') + (playing ? ' enter' : '');
@@ -183,15 +193,19 @@ export function createSearch({ root, getApps, iconFor, getEngine, setEngine, get
   }
 
   /* ---------- go ---------- */
-  function go(url) {
-    if (getOptions().newTab) { window.open(url, '_blank', 'noopener'); close(true); input.blur(); } else location.assign(url);
+  function go(url, identity) {
+    const newTab = !!getOptions().newTab;
+    if (identity) void openInContainer(url, identity.cookieStoreId, { newTab });
+    else if (newTab) window.open(url, '_blank', 'noopener');
+    else location.assign(url);
+    if (newTab) { close(true); input.blur(); }
   }
   async function search() {
     const q = input.value.trim();
     if (!q) return;
     const e = engine();
     if (e.copy) { try { await navigator.clipboard.writeText(q); } catch { /* no clipboard */ } }
-    go(e.url(encodeURIComponent(q)));
+    go(e.url(encodeURIComponent(q)), containerFor?.());
   }
 
   input.addEventListener('focus', open);
@@ -201,7 +215,7 @@ export function createSearch({ root, getApps, iconFor, getEngine, setEngine, get
     if (ev.key === 'Enter') {
       ev.preventDefault();
       const app = matches[sel];
-      if (app && !ev.shiftKey) go(app.url); else search();
+      if (app && !ev.shiftKey) go(app.url, containerFor?.(app)); else search();
     } else if (ev.key === 'Escape') {
       ev.preventDefault();
       if (root.classList.contains('menu-open')) { root.classList.remove('menu-open'); return; }

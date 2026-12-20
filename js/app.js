@@ -16,6 +16,10 @@ import { loadGoogleAccounts } from './google-widget.js';
 import { checkForUpdate, dismissUpdate, currentVersion, REPO } from './updates.js';
 import { canUpdateInPlace, installUpdate, forgetFolder, folderName, JUST_UPDATED } from './updater.js';
 import { pictureColors, clockFillFor, swatchBg, BASE_SWATCHES } from './palette.js';
+import {
+  listContainers, getContainer, resolveContainer, watchContainers, openInContainer, containerLink,
+  containerDot, containerPicker, fillContainerPicker,
+} from './containers.js';
 
 // Built-in Notes app: a tile like any other, opening the notes overlay (newtab.html#notes).
 const NOTES_URL = new URL('newtab.html#notes', location.href).href;
@@ -576,6 +580,12 @@ function tileFor(app) {
     }
   }, { once: false });
   a.append(img);
+  const identity = resolveContainer(app, profile());
+  if (identity) {
+    a.append(containerDot(identity));
+    a.setAttribute('aria-label', `${app.name}, ${identity.name} container`);
+    a.addEventListener('click', (e) => containerLink(e, resolveContainer(app, profile())));
+  }
   if (!app.icon || inflight.has(app.id)) a.classList.add('loading');
   return a;
 }
@@ -849,12 +859,19 @@ dock.addEventListener('dragend', () => {
 /* ============================ context menu ============================ */
 
 const menu = $('#menu');
+const menuContainers = $('#menuContainers');
+const showContainers = menu.querySelector('[data-act="show-containers"]');
 let menuApp = null;
 dock.addEventListener('contextmenu', (e) => {
   const t = e.target.closest('.tile[data-id]');
   if (!t) return;
   e.preventDefault();
   menuApp = findApp(t.dataset.id);
+  if (!menuApp) return;
+  showContainers.hidden = !!menuApp.builtin || !/^https?:\/\//i.test(menuApp.url) || !listContainers().length;
+  showContainers.setAttribute('aria-expanded', 'false');
+  menuContainers.hidden = true;
+  menuContainers.replaceChildren();
   const apps = barApps();
   const idx = apps.indexOf(menuApp);
   menu.querySelector('[data-act="left"]').disabled = idx === 0;
@@ -866,7 +883,7 @@ dock.addEventListener('contextmenu', (e) => {
   const mw = menu.offsetWidth, mh = menu.offsetHeight;
   menu.style.left = Math.min(e.clientX, W - mw - 8) + 'px';
   menu.style.top = Math.max(8, Math.min(e.clientY - mh, H - mh - 8)) + 'px';
-  menu.querySelector('button:not(:disabled)').focus();
+  menu.querySelector('button:not(:disabled):not([hidden])').focus();
   hideTip();
 });
 const closeMenu = () => { menu.hidden = true; };
@@ -874,13 +891,37 @@ document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.cont
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) closeMenu(); });
 window.addEventListener('blur', closeMenu);
 menu.addEventListener('click', async (e) => {
-  const act = e.target.closest('button')?.dataset.act;
+  const button = e.target.closest('button');
+  const act = button?.dataset.act;
   if (!act || !menuApp) return;
+  if (act === 'show-containers') {
+    menuContainers.hidden = !menuContainers.hidden;
+    button.setAttribute('aria-expanded', String(!menuContainers.hidden));
+    if (!menuContainers.hidden) {
+      menuContainers.replaceChildren(...listContainers().map((identity) => {
+        const item = document.createElement('button');
+        item.setAttribute('role', 'menuitem');
+        item.dataset.act = 'open-container';
+        item.dataset.container = identity.cookieStoreId;
+        item.append(containerDot(identity), document.createTextNode(identity.name));
+        return item;
+      }));
+      menu.style.top = Math.max(8, Math.min(menu.offsetTop, innerHeight - menu.offsetHeight - 8)) + 'px';
+      menuContainers.querySelector('button')?.focus();
+    }
+    return;
+  }
   closeMenu();
   const apps = profile().apps;
   const i = apps.indexOf(menuApp);
   switch (act) {
-    case 'open-new': window.open(menuApp.url, '_blank', 'noopener'); break;
+    case 'open-container': void openInContainer(menuApp.url, button.dataset.container, { newTab: true }); break;
+    case 'open-new': {
+      const identity = resolveContainer(menuApp, profile());
+      if (identity) void openInContainer(menuApp.url, identity.cookieStoreId, { newTab: true });
+      else window.open(menuApp.url, '_blank', 'noopener');
+      break;
+    }
     case 'edit': openEditor(menuApp); break;
     case 'refetch':
       if (menuApp.icon?.source === 'custom') menuApp.icon = null;
@@ -921,6 +962,13 @@ async function removeApp(app) {
 /* ============================ add / edit dialog ============================ */
 
 const dlg = $('#appDialog');
+const appContainer = $('#appContainer');
+const quickContainer = $('#asContainer');
+function refreshAppContainer(select, value, builtin) {
+  select.parentElement.hidden = !!builtin || !listContainers().length;
+  fillContainerPicker(select, value);
+}
+
 const f = {
   title: $('#appTitle'), url: $('#appUrl'), name: $('#appName'),
   prevIcon: $('#previewIcon'), prevName: $('#previewName'), prevSrc: $('#previewSrc'),
@@ -970,6 +1018,7 @@ function openEditor(app = null) {
   f.remove.hidden = !app;
   f.url.value = draft.url;
   f.name.value = draft.name;
+  refreshAppContainer(appContainer, app?.container, app?.builtin);
   f.iconUrl.value = '';
   f.opts.open = false;
   showError('');
@@ -1043,6 +1092,10 @@ $('#appForm').addEventListener('submit', async (e) => {
   const app = draft.app || { id: uid() };
   app.name = name;
   app.url = url;
+  if (!appContainer.parentElement.hidden) {
+    if (appContainer.value) app.container = appContainer.value;
+    else delete app.container;
+  }
   if (draft.icon && (draft.icon.kind === 'remote' || draft.icon.dataUrl)) {
     await applyIcon(app, draft.icon);
   } else {
@@ -1091,6 +1144,7 @@ function openAddSheet(tab = 'apps') {
   showAddTab(tab);
   renderPopular();
   renderWidgetCards();
+  refreshAppContainer(quickContainer, quickContainer.value);
   addSheet.showModal();
 }
 function showAddTab(tab) {
@@ -1177,6 +1231,7 @@ function drawQuick(note) {
 function resetQuick() {
   Object.assign(quick, { url: '', icon: null, custom: false, busy: false, nameTouched: false });
   qUrl.value = qName.value = '';
+  quickContainer.value = '';
   $('#asIconUrl').value = '';
   closeIconMenu();
   drawQuick();
@@ -1267,6 +1322,7 @@ $('#asAdd').addEventListener('submit', async (e) => {
   try { url = normalizeUrl(qUrl.value); } catch (err) { drawQuick(err.message); return; }
   if (quick.busy) return;
   const app = { id: uid(), name: (qName.value.trim() || prettyName(url)).slice(0, 28), url, icon: null };
+  if (quickContainer.value) app.container = quickContainer.value;
   if (quick.icon && (quick.custom || quick.url === url)) await applyIcon(app, quick.icon);
   profile().apps.push(app);
   save();
@@ -1622,6 +1678,18 @@ const SETTINGS = [
         hotstar: 'Best effort: JioHotstar’s pages change often',
       }[svc.id],
       onChange: async (on) => { if (!on) await store.remove(watchKey(svc.id)); renderContinue(); },
+    })), WATCH_SERVICES.map((svc) => ({
+      type: 'custom', when: () => watchShown() && !!listContainers().length && state.settings[svc.setting] !== false,
+      refresh: (el) => {
+        const label = `${svc.name} container`;
+        const mode = profile();
+        el.replaceChildren(containerSetting(label, mode.watchContainers?.[svc.id], (id) => {
+          if (id) (mode.watchContainers ||= {})[svc.id] = id;
+          else delete mode.watchContainers?.[svc.id];
+          save();
+        }));
+      },
+      render() {},
     }))),
   },
   {
@@ -1660,6 +1728,16 @@ const SETTINGS = [
         type: 'custom', advanced: true, when: modesOn,
         render: (el) => { el.innerHTML = '<div class="s-label"><div class="s-title">Extra modes</div><div class="s-hint">Up to 5 modes in total, each with its own apps, wallpaper and widgets</div></div><div class="mode-list" id="modeList"></div>'; },
         refresh: renderModeList,
+      },
+      {
+        type: 'custom', when: () => !!listContainers().length,
+        render() {},
+        refresh: (el) => el.replaceChildren(...state.profiles.map((mode) =>
+          containerSetting(`${mode.name} default container`, mode.container, (id) => {
+            if (id) mode.container = id;
+            else delete mode.container;
+            save(); renderDock(); searchUI.refresh();
+          }, 'Browser default'))),
       },
       {
         type: 'toggle', label: 'Separate setups', advanced: true, when: modesOn,
@@ -1879,6 +1957,13 @@ document.addEventListener('pointerdown', (e) => {
   closeSettings();
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sdlg.open && !document.querySelector('dialog[open]:not(#settingsDialog)')) closeSettings(); });
+
+function containerSetting(label, value, change, defaultLabel) {
+  const row = document.createElement('label');
+  row.className = 'mode-row container-field';
+  row.append(document.createTextNode(label), containerPicker(label, value, change, defaultLabel));
+  return row;
+}
 
 function renderModeList() {
   const box = $('#modeList');
@@ -2593,6 +2678,7 @@ function watchCard(svc, rec) {
   card.dataset.key = svc.id;
   card.href = rec.url;
   card.title = `Continue ${rec.title}${episodeLabel(rec) ? ' — ' + episodeLabel(rec) : ''}${rec.episodeTitle ? ': ' + rec.episodeTitle : ''}`;
+  card.addEventListener('click', (e) => containerLink(e, getContainer(profile().watchContainers?.[svc.id] || profile().container)));
 
   const thumb = document.createElement('div');
   thumb.className = 'wc-thumb';
@@ -2661,6 +2747,7 @@ const searchUI = createSearch({
     return order.flatMap((p) => p.apps).filter((a) => (seen.has(a.url) ? false : seen.add(a.url)));
   },
   iconFor: (a) => iconSrc(a),
+  containerFor: (app) => resolveContainer(app, profile()),
   // With "Remember last service" off, a pick in the bar lasts for this tab only.
   getEngine: () => tabEngine || state?.settings?.searchEngine || 'google',
   setEngine: (id) => { if (state.settings.searchRemember === false) tabEngine = id; else { tabEngine = null; state.settings.searchEngine = id; save(); } },
@@ -2705,7 +2792,10 @@ const widgets = createWidgetLayer({
   getList: () => (profile().widgets = profile().widgets || []),
   save,
   getSettings: () => state.settings,
-  apps: { all: () => profile().apps, onBar: barApps, icon: iconSrc, changed: () => renderDock() },
+  apps: {
+    all: () => profile().apps, onBar: barApps, icon: iconSrc, changed: () => renderDock(),
+    containerFor: (app, folderId) => resolveContainer(app, profile(), folderId),
+  },
   // The other modes, for a widget's right-click "Move to …".
   modes: {
     others: () => (modesOn() ? state.profiles.filter((p) => p.id !== state.activeProfile).map((p) => ({ id: p.id, name: p.name })) : []),
@@ -2879,6 +2969,12 @@ async function boot() {
   };
   addEventListener('hashchange', notesFromHash);
   notesFromHash();
+  void watchContainers(() => {
+    if (dlg.open) refreshAppContainer(appContainer, appContainer.parentElement.hidden ? draft?.app?.container : appContainer.value, draft?.app?.builtin);
+    if (addSheet.open) refreshAppContainer(quickContainer, quickContainer.value);
+    if (sdlg.open) settingsUI.refresh();
+    closeMenu(); renderDock(); searchUI.refresh();
+  });
   // Keep several open tabs in sync, and pick up Prime Video progress live.
   store.onChange(async (changes) => {
     if (Object.keys(changes).some((k) => k.startsWith('watch:') && k !== 'watch:netflix-art')) renderContinue();

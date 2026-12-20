@@ -14,6 +14,7 @@
 // 8×4 would cover the clock on a laptop, so the widest is 6×4.
 // A 2×2 is about a fifth of the window's height, and the gap is a tenth of that.
 // Widgets snap to the grid unless "Move widgets freely" is on in Settings.
+import { listContainers, containerPicker, containerLink } from './containers.js';
 // api: { save(), setCount(text), settings(), apps }
 import { uiConfirm } from './ui-dialog.js';
 import * as P from './pinterest.js';
@@ -462,6 +463,7 @@ export const WIDGET_TYPES = {
           a.href = app.url;
           a.title = app.name;
           if (d.newTab) { a.target = '_blank'; a.rel = 'noopener'; }
+          a.addEventListener('click', (e) => containerLink(e, api.apps.containerFor(app, d.container)));
           a.append(appIcon(app));
           a.insertAdjacentHTML('beforeend', `<span class="fd-name"></span><button type="button" class="fd-out" title="Remove from folder">${ICONS.x}</button>`);
           a.querySelector('.fd-name').textContent = app.name;
@@ -632,6 +634,14 @@ export const WIDGET_TYPES = {
       { label: 'Show folder name', hint: 'Off hides the folder’s title bar', get: () => nameShown(w), set: (v) => { w.showName = v; } },
       { label: 'Show app names', hint: 'Icons shrink a little to make room', get: () => !w.data.hideNames, set: (v) => { w.data.hideNames = !v; } },
       { label: 'Open apps in a new tab', get: () => !!w.data.newTab, set: (v) => { w.data.newTab = v; } },
+      ...(listContainers().length ? [{
+        label: 'Folder container',
+        custom: (box, commit) => box.append(containerPicker('Folder container', w.data.container, (id) => {
+          if (id) w.data.container = id;
+          else delete w.data.container;
+          commit();
+        })),
+      }] : []),
       { label: 'Icon size', choice: [['s', 'S'], ['m', 'M'], ['l', 'L']], get: () => w.data.size || 'm', set: (v) => { w.data.size = v; } },
       {
         actions: [

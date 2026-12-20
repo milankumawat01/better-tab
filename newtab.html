@@ -89,6 +89,8 @@
   <!-- Right-click menu -->
   <div class="menu" id="menu" role="menu" hidden>
     <button role="menuitem" data-act="open-new">Open in new tab</button>
+    <button role="menuitem" data-act="show-containers" aria-expanded="false" aria-controls="menuContainers" hidden>Open in container ▸</button>
+    <div id="menuContainers" role="group" aria-label="Open in container" hidden></div>
     <button role="menuitem" data-act="edit">Edit…</button>
     <button role="menuitem" data-act="refetch">Refresh icon</button>
     <button role="menuitem" data-act="left">Move left</button>
@@ -111,6 +113,7 @@
       </div>
       <label>Link<input id="appUrl" type="text" inputmode="url" placeholder="netflix.com" required></label>
       <label>Name<input id="appName" type="text" maxlength="28" placeholder="Netflix"></label>
+      <label id="appContainerRow" hidden>Container<select class="s-input container-picker" id="appContainer"></select></label>
       <details class="icon-opts">
         <summary>Change icon</summary>
         <div class="icon-row">
@@ -174,6 +177,7 @@
           <input id="asName" type="text" maxlength="28" placeholder="Name" aria-label="Name">
           <button type="submit" class="btn sm primary" id="asAddBtn" disabled>Add</button>
         </div>
+        <label class="container-field" id="asContainerRow" hidden>Container<select class="s-input container-picker" id="asContainer"></select></label>
         <p class="as-own-note" id="asAddNote"></p>
         <input id="asIconFile" type="file" accept="image/*" hidden>
         <div class="menu as-icon-menu" id="asIconMenu" role="menu" hidden>

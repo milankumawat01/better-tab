@@ -137,6 +137,12 @@ To update, pull the latest source, rerun the packaging command and reload Better
 
 The Gmail Accounts widget lists sessions in the default container. Zen may briefly show a blank tab at startup when a custom new tab extension is enabled. See [Zen issue #13751](https://github.com/zen-browser/desktop/issues/13751).
 
+### Use containers in Firefox and Zen
+
+Create a container in your browser settings if you don’t already have one. Pick a **Container** when adding or editing an app, or set a mode’s default container in **Settings → Modes**. A folder’s container applies to its shortcuts unless an app has its own. Right-click an app and choose **Open in container** to open it once in a different container. The mode’s default also applies to web searches.
+
+Keep Watching has a container picker for each service under **Settings**. The Gmail Accounts widget’s settings let you pick where each listed account opens. Account discovery still uses the default container. Firefox requires the `contextualIdentities` and `cookies` permissions to list containers and open tabs in them. See the [WebExtensions container API](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/contextualIdentities).
+
 ## Getting started
 
 - **Add an app:** press **+** in the dock and paste a link. The name and icon fill in by themselves.

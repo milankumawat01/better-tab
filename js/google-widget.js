@@ -7,9 +7,11 @@
 // on this computer ('gacc:list', left out of backups).
 import * as store from './store.js';
 import { note } from './quiet-errors.js';
+import { hasContainers, listContainers, getContainer, containerPicker, containerLink } from './containers.js';
 
 const CACHE = 'gacc:list';
 const CHECKED = 'gacc:at';  // when the list was last checked, shared by every open tab
+const containerKey = (email) => 'gacc:container:' + email.toLowerCase();
 const MAX = 10;             // Google allows at most 10 signed-in accounts
 const GAP = 2;              // numbers in a row with nobody signed in before we stop looking
 const EVERY = 60 * 1000;    // check at most once a minute (opening many tabs is still one check)
@@ -111,11 +113,15 @@ export const googleWidgets = {
         </div>`;
       const list = body.querySelector('.gm-list'), empty = body.querySelector('.gm-empty');
       let all = [];
+      let drawRequest = 0;
 
-      function draw(accounts = all) {
+      async function draw(accounts = all) {
+        const request = ++drawRequest;
         all = accounts;
         const hidden = new Set((d.hidden || []).map((e) => e.toLowerCase()));
         const shown = all.filter((a) => !hidden.has(a.email.toLowerCase()));
+        const mappings = hasContainers() && shown.length ? await store.get(shown.map((a) => containerKey(a.email))) : {};
+        if (request !== drawRequest) return;
         const svc = SERVICES[d.open] || SERVICES.gmail;
         body.querySelector('.gm-logo').innerHTML = svc.logo;
         body.querySelector('.gm-title').textContent = svc.label;
@@ -137,6 +143,7 @@ export const googleWidgets = {
           a.href = svc.url(acc.index);
           a.title = `Open ${svc.label} for ${acc.email}`;
           if (d.newTab) { a.target = '_blank'; a.rel = 'noopener'; }
+          a.addEventListener('click', (e) => containerLink(e, getContainer(mappings[containerKey(acc.email)]), svc.url(encodeURIComponent(acc.email))));
           const [user, domain] = acc.email.split('@');
           a.innerHTML = '<span class="gm-mail"><b></b><span></span></span>';
           a.querySelector('b').textContent = user;
@@ -168,11 +175,15 @@ export const googleWidgets = {
         if (!body.isConnected) return Promise.resolve();
         return loadGoogleAccounts({ force }).then((l) => { if (body.isConnected) draw(l); }, note);
       };
-      loadGoogleAccounts({ fresh: false }).then((l) => draw(l), note);
+      loadGoogleAccounts({ fresh: false }).then(draw).catch(note);
       refresh();
       const onVis = () => { if (!body.isConnected) document.removeEventListener('visibilitychange', onVis); else if (!document.hidden) refresh(); };
       document.addEventListener('visibilitychange', onVis);
-      store.onChange?.((c) => { if (c[CACHE] && body.isConnected) loadGoogleAccounts({ fresh: false }).then(draw, note); });
+      store.onChange?.((c) => {
+        if (!body.isConnected) return;
+        if (c[CACHE]) loadGoogleAccounts({ fresh: false }).then(draw).catch(note);
+        else if (Object.keys(c).some((key) => key.startsWith('gacc:container:'))) void draw().catch(note);
+      });
       const rb = body.querySelector('.gm-refresh');
       rb.addEventListener('click', async () => {
         if (rb.classList.contains('spin')) return;
@@ -185,6 +196,25 @@ export const googleWidgets = {
       { label: 'Click opens', choice: Object.entries(SERVICES).map(([id, s]) => [id, s.label]), get: () => w.data.open || 'gmail', set: (v) => { w.data.open = v; } },
       { label: 'Show the part after @', hint: 'Like @gmail.com', get: () => w.data.showDomain !== false, set: (v) => { w.data.showDomain = v; } },
       { label: 'Open in a new tab', get: () => !!w.data.newTab, set: (v) => { w.data.newTab = v; } },
+      ...(listContainers().length ? [{
+        label: 'Account containers',
+        custom: async (box) => {
+          try {
+            const accounts = await loadGoogleAccounts({ fresh: false });
+            if (!accounts.length) { box.textContent = 'Sign in to Gmail in the default container to see accounts here.'; return; }
+            const mappings = await store.get(accounts.map((acc) => containerKey(acc.email)));
+            for (const { email } of accounts) {
+              const key = containerKey(email);
+              const row = document.createElement('label');
+              row.className = 'container-field';
+              row.append(document.createTextNode(email), containerPicker(email, mappings[key], (id) => {
+                void (id ? store.set({ [key]: id }) : store.remove(key)).catch(note);
+              }, 'Browser default'));
+              box.append(row);
+            }
+          } catch (error) { note(error); }
+        },
+      }] : []),
       { note: 'Accounts show in Gmail’s order. Hover one and press × to remove it from this list (you stay signed in).' },
       { actions: [{ label: 'Show hidden accounts', disabled: () => !(w.data.hidden || []).length, run: () => { w.data.hidden = []; } }] },
     ],

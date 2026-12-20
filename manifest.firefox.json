@@ -59,6 +59,8 @@
     "unlimitedStorage",
     "geolocation",
     "identity",
+    "contextualIdentities",
+    "cookies",
     "declarativeNetRequestWithHostAccess"
   ],
   "host_permissions": [
