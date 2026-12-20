@@ -126,6 +126,17 @@ If you cloned the repository instead, just `git pull` and press reload.
 
 Click **Remove** on BetterTab's card in `chrome://extensions`. This also deletes everything BetterTab saved in your browser. If you want to keep your apps, modes and settings, use **Settings → Backup → Export** first (wallpapers you made aren't included in the backup).
 
+## Install in Firefox and Zen Browser
+
+1. Clone this repository and run `node scripts/package.mjs firefox` from its root.
+2. In Zen, open `about:config` and set `zen.urlbar.replace-newtab` to `false`. See the [Zen URL bar documentation](https://docs.zen-browser.app/user-manual/urlbar).
+3. Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select `dist/firefox/manifest.json`.
+4. Open a new tab. After restarting the browser, load the temporary add-on again.
+
+To update, pull the latest source, rerun the packaging command and reload BetterTab in `about:debugging`.
+
+The Gmail Accounts widget lists sessions in the default container. Zen may briefly show a blank tab at startup when a custom new tab extension is enabled. See [Zen issue #13751](https://github.com/zen-browser/desktop/issues/13751).
+
 ## Getting started
 
 - **Add an app:** press **+** in the dock and paste a link. The name and icon fill in by themselves.

@@ -19,7 +19,7 @@
 // opaque rounded-square background so every icon looks like an app icon.
 
 const SIZE = 256;
-const hasChrome = typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL;
+const hasChromeFavicon = globalThis.chrome?.runtime?.getURL?.('').startsWith('chrome-extension://');
 
 // Bump when the lookup order changes so older cached icons get re-checked.
 export const ICON_PIPELINE = 4;
@@ -468,7 +468,7 @@ export async function resolveLocalIcon(pageUrl, { page = null, name = '', afterO
   // 5. Favicon.
   const fav = await tryLoad(`https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`, 'favicon', 16);
   if (fav) return fav;
-  if (hasChrome) {
+  if (hasChromeFavicon) {
     const u = new URL(chrome.runtime.getURL('/_favicon/'));
     u.searchParams.set('pageUrl', pageUrl);
     u.searchParams.set('size', '64');

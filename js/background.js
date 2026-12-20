@@ -1,4 +1,4 @@
-// BetterTab's background service worker.
+// BetterTab's background script.
 //
 // Gmail accounts (js/google-widget.js) asks Gmail's inbox feed which email is signed in at
 // /u/0, /u/1, … until a number isn't signed in. For that last number Gmail answers with an
@@ -7,7 +7,7 @@
 // never show that box: the answer just comes back as "not signed in".
 
 // Second safeguard: take the "sign in required" header off Gmail's feed replies to these requests,
-// so there's nothing a browser could show a sign-in box for. Re-added each time this worker starts
+// so there's nothing a browser could show a sign-in box for. Re-added each time the script starts
 // (session rules last until the browser closes). If a browser refuses it, nothing else changes.
 const NO_SIGNIN_BOX = {
   id: 1,
@@ -41,7 +41,8 @@ async function readGmailSlot(u) {
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   // Only BetterTab's own pages ask (content scripts on websites never send this).
-  if (msg?.type !== 'gmail-slot' || sender.id !== chrome.runtime.id || sender.tab?.url?.startsWith('http')) return false;
+  if (msg?.type !== 'gmail-slot' || sender.id !== chrome.runtime.id ||
+      sender.url?.split(/[?#]/, 1)[0] !== chrome.runtime.getURL('newtab.html')) return false;
   readGmailSlot(Number(msg.u) | 0).then(reply);
   return true; // reply comes later
 });

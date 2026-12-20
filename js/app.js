@@ -2757,9 +2757,11 @@ function hideUpdate() {
   setTimeout(() => el.remove(), 300);
 }
 const X_ICON = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>';
-const NOTE_SUB = (inPlace) => (inPlace
-  ? 'Installs in a few seconds. Your settings, notes and wallpapers stay.'
-  : 'Download it, unzip it over your BetterTab folder, then press ↻ on the extensions page.');
+const NOTE_SUB = (inPlace, firefox = false) => {
+  if (inPlace) return 'Installs in a few seconds. Your settings, notes and wallpapers stay.';
+  if (firefox) return 'Pull the latest source, run node scripts/package.mjs firefox, then reload BetterTab in about:debugging.';
+  return 'Download it, unzip it over your BetterTab folder, then press ↻ on the extensions page.';
+};
 
 /** The update card: BetterTab's icon, the version change, a progress bar while it installs. */
 async function showUpdate({ again = false } = {}) {
@@ -2773,6 +2775,7 @@ async function showUpdate({ again = false } = {}) {
   el.className = 'upd-note';
   el.setAttribute('role', 'status');
   const inPlace = canUpdateInPlace();
+  const firefox = location.protocol === 'moz-extension:';
   el.innerHTML = `
     <div class="upd-top">
       <img class="upd-logo" src="assets/icon48.png" alt="">
@@ -2781,12 +2784,12 @@ async function showUpdate({ again = false } = {}) {
     </div>
     <p class="upd-sub"></p>
     <div class="upd-bar" hidden><span></span></div>
-    <div class="upd-btns">${inPlace ? '<button type="button" class="upd-btn primary wide" data-k="go">Update now</button>' : ''}<a class="upd-btn" target="_blank" rel="noopener" data-k="notes">What’s new</a><a class="upd-btn${inPlace ? '' : ' primary'}" target="_blank" rel="noopener" data-k="dl">Download</a></div>`;
+    <div class="upd-btns">${inPlace ? '<button type="button" class="upd-btn primary wide" data-k="go">Update now</button>' : ''}<a class="upd-btn" target="_blank" rel="noopener" data-k="notes">What’s new</a>${firefox ? '' : `<a class="upd-btn${inPlace ? '' : ' primary'}" target="_blank" rel="noopener" data-k="dl">Download</a>`}</div>`;
   el.querySelector('.upd-title').textContent = `BetterTab ${rel.version}`;
   el.querySelector('.upd-ver').textContent = appVersion ? `You have ${appVersion}` : '';
-  el.querySelector('.upd-sub').textContent = NOTE_SUB(inPlace);
+  el.querySelector('.upd-sub').textContent = NOTE_SUB(inPlace, firefox);
   el.querySelector('[data-k="notes"]').href = rel.notes;
-  el.querySelector('[data-k="dl"]').href = rel.download;
+  if (!firefox) el.querySelector('[data-k="dl"]').href = rel.download;
   el.querySelector('[data-k="go"]')?.addEventListener('click', (e) => runUpdate(rel, el, e.currentTarget));
   el.querySelector('.upd-x').addEventListener('click', () => { dismissUpdate(rel.version); hideUpdate(); });
   document.body.append(el);
