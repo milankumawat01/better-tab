@@ -268,7 +268,7 @@ function freshState() {
 // Older versions had "Person 1 / Person 2" profiles: turn them into Chill / Work,
 // keeping every app (anything from extra profiles goes into Work).
 function migrate(st) {
-  if (st.v >= 2 && MODES.every((m) => st.profiles.some((p) => p.id === m.id))) return st;
+  if (st.v >= 2 && st.profiles?.length) return st;
   const old = st.profiles || [];
   const chillApps = old[0]?.apps || [];
   const workApps = old.slice(1).flatMap((p) => p.apps || []);
